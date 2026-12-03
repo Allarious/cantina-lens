@@ -31,11 +31,18 @@ sample findings. In VS Code you can also press F5 in this folder.
 
 ## Where findings come from
 
-- **A file** (default): `.cantina/findings.json` in the workspace, in the shape the Cantina API
-  returns (`{ "findings": [...] }`, or a bare array).
-- **The Cantina API**: run "Cantina Lens: Connect to Cantina", paste the repository URL or ID and
-  an API key. Keys are created in Cantina under Settings → API keys. The key is kept in the system
-  keychain and is only sent to `cantinaLens.apiBaseUrl`.
+- **Your browser** (no API key needed): run "Cantina Lens: Import Findings from Browser" and paste
+  the repository's Cantina URL. The findings page opens in your browser, where you are already
+  signed in; copy it (select all, copy) and choose "Import from Clipboard". Repositories with more
+  than 100 findings take one copy per page. Run it again to refresh.
+- **A file**: `.cantina/findings.json` in the workspace, in the shape the Cantina API returns
+  (`{ "findings": [...] }`, or a bare array). The browser import writes this file.
+- **The Cantina API with a key**: run "Cantina Lens: Connect to Cantina with an API Key". Keys are
+  created in Cantina under Settings → API keys by a Company Manager; researcher accounts do not
+  have that page. The key is kept in the system keychain and is only sent to `cantinaLens.apiBaseUrl`.
+
+Findings are confidential. The browser import adds a `.gitignore` inside `.cantina/` so git
+does not pick the folder up in the repository you are auditing.
 
 ## The side chat and Claude
 

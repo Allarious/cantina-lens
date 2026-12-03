@@ -172,6 +172,51 @@ async function main(step) {
     assert.equal(api.store.findings.length, 2);
   });
 
+  await step('importing from the browser saves the findings and keeps them out of git', async () => {
+    const repository = '27a8ef5c-1b2d-4c3e-9f4a-5b6c7d8e9f00';
+    const page = (ids, nextValue) =>
+      JSON.stringify({
+        findings: ids.map((id, i) => ({
+          id,
+          number: i + 1,
+          title: `Imported ${id}`,
+          status: 'new',
+          severity: 'high',
+          createdBy: { username: 'sam' },
+          labels: [],
+          relatedFiles: [{ path: 'src/Vault.sol', lines: { start: 20, end: 20 }, relevantContent: '        (bool ok, ) = msg.sender.call{value: amount}("");' }],
+        })),
+        filteredTotal: 3,
+        ...(nextValue ? { nextValue } : {}),
+      });
+    // A stand-in for the person: the first paste is wrong, then the two pages.
+    const texts = ['not the page', page(['i1', 'i2'], 'cursor-2'), page(['i3'])];
+    const opened = [];
+    const problems = [];
+    const ui = {
+      open: async (url) => void opened.push(url),
+      read: async (_page, problem) => (problems.push(problem), texts.shift()),
+    };
+    const count = await api.importFromBrowser(ui, `https://cantina.xyz/code/${repository}/findings`);
+    assert.equal(count, 3);
+    assert.equal(opened.length, 2);
+    assert.ok(opened[0].startsWith(`https://cantina.xyz/api/v0/repositories/${repository}/findings?`));
+    assert.ok(opened[1].endsWith('&next=cursor-2'));
+    assert.match(problems[1], /not the findings page/);
+
+    const saved = JSON.parse(fs.readFileSync(path.join(workspace, '.cantina/findings.json'), 'utf8'));
+    assert.equal(saved.repositoryId, repository);
+    assert.deepEqual(saved.findings.map((f) => f.id), ['i1', 'i2', 'i3']);
+    assert.match(fs.readFileSync(path.join(workspace, '.cantina/.gitignore'), 'utf8'), /^\*$/m);
+
+    assert.equal(api.store.findings.length, 3);
+    // The imported file knows its repository, so findings link to the Cantina web app.
+    const [high] = api.tree.getChildren();
+    const [first] = api.tree.getChildren(high);
+    assert.equal(api.tree.getTreeItem(first).contextValue, 'finding.linked');
+    assert.deepEqual(anchors()[1], [19, 19, 'exact']);
+  });
+
   await vscode.commands.executeCommand('workbench.action.closeAllEditors');
 }
 

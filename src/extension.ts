@@ -6,6 +6,8 @@ import { ChatPanel } from './claude/chatPanel.ts';
 import type { ChatSettings } from './claude/chatPanel.ts';
 import type { Attachment } from './claude/prompt.ts';
 import { Highlights } from './findings/highlights.ts';
+import { importFromBrowser } from './findings/importer.ts';
+import type { ImportUi } from './findings/importer.ts';
 import { normalizePath } from './findings/match.ts';
 import { parseFindingList } from './findings/parse.ts';
 import { extractRepositoryId, fetchFindings } from './findings/source.ts';
@@ -13,6 +15,8 @@ import { FindingsStore } from './findings/store.ts';
 import { FindingsTree } from './findings/tree.ts';
 import type { Node } from './findings/tree.ts';
 import type { Finding } from './findings/types.ts';
+
+const DEFAULT_BASE_URL = 'https://cantina.xyz';
 
 const SECTION = 'cantinaLens';
 const API_KEY_SECRET = 'cantinaLens.apiKey';
@@ -24,6 +28,8 @@ export interface CantinaLensApi {
   tree: FindingsTree;
   reload(): Promise<void>;
   chat(): ChatPanel | undefined;
+  /** The browser import with its user interaction supplied by the caller. Returns how many findings were saved. */
+  importFromBrowser(ui: ImportUi, repository: string): Promise<number | undefined>;
 }
 
 export async function activate(context: vscode.ExtensionContext): Promise<CantinaLensApi> {
@@ -45,13 +51,21 @@ export async function activate(context: vscode.ExtensionContext): Promise<Cantin
     cwd: folder()?.uri.fsPath,
   });
   const openChat = (): ChatPanel => ChatPanel.show(context, chatSettings);
+  const baseUrl = (): string => (setting('apiBaseUrl') || DEFAULT_BASE_URL).replace(/\/+$/, '');
+
+  /** The Cantina repository the loaded findings belong to, when known. Used for links to the web app. */
+  let repositoryId: string | null = null;
+  const show = (findings: Finding[], origin: string, repository: string | null): void => {
+    repositoryId = repository;
+    tree.hasWebLinks = repository !== null;
+    store.set(findings, origin);
+  };
 
   const updateChrome = (): void => {
     const count = store.findings.length;
     void vscode.commands.executeCommand('setContext', 'cantinaLens.highlightsOn', highlights.enabled);
     view.badge = count ? { value: count, tooltip: `${count} Cantina findings` } : undefined;
     view.description = store.origin || undefined;
-    tree.hasWebLinks = setting('source') === 'api' && extractRepositoryId(setting('repositoryId')) !== null;
     if (count === 0) {
       status.hide();
       return;
@@ -76,16 +90,16 @@ export async function activate(context: vscode.ExtensionContext): Promise<Cantin
   const reload = async (): Promise<void> => {
     try {
       if (setting('source') === 'api') {
-        const repositoryId = extractRepositoryId(setting('repositoryId'));
+        const repository = extractRepositoryId(setting('repositoryId'));
         const apiKey = await context.secrets.get(API_KEY_SECRET);
-        if (!repositoryId || !apiKey) {
-          store.set([], '');
+        if (!repository || !apiKey) {
+          show([], '', null);
           return;
         }
         const result = await vscode.window.withProgress({ location: { viewId: VIEW_ID } }, () =>
-          fetchFindings({ baseUrl: setting('apiBaseUrl') || 'https://cantina.xyz', repositoryId, apiKey }),
+          fetchFindings({ baseUrl: baseUrl(), repositoryId: repository, apiKey }),
         );
-        store.set(result.findings, 'Cantina');
+        show(result.findings, 'Cantina', repository);
         if (result.truncated) {
           void vscode.window.showWarningMessage(
             `Cantina Lens: showing the first ${result.findings.length} findings; the repository has more.`,
@@ -101,11 +115,17 @@ export async function activate(context: vscode.ExtensionContext): Promise<Cantin
         bytes = undefined; // No findings file yet: an empty panel with its welcome text.
       }
       if (!uri || !bytes) {
-        store.set([], '');
+        show([], '', null);
         return;
       }
-      const parsed = parseFindingList(JSON.parse(new TextDecoder().decode(bytes)));
-      store.set(parsed.findings, vscode.workspace.asRelativePath(uri, false));
+      const payload: unknown = JSON.parse(new TextDecoder().decode(bytes));
+      // An imported file records which repository it came from.
+      const recorded = (payload as { repositoryId?: unknown } | null)?.repositoryId;
+      show(
+        parseFindingList(payload).findings,
+        vscode.workspace.asRelativePath(uri, false),
+        typeof recorded === 'string' ? extractRepositoryId(recorded) : null,
+      );
     } catch (err) {
       void vscode.window.showErrorMessage(`Cantina Lens: ${err instanceof Error ? err.message : String(err)}`);
     } finally {
@@ -229,8 +249,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<Cantin
       ignoreFocusOut: true,
       validateInput: (value) => (extractRepositoryId(value) ? undefined : 'Expected a repository UUID or a URL containing one'),
     });
-    const repositoryId = repositoryInput ? extractRepositoryId(repositoryInput) : null;
-    if (!repositoryId) return;
+    const repository = repositoryInput ? extractRepositoryId(repositoryInput) : null;
+    if (!repository) return;
     const stored = await context.secrets.get(API_KEY_SECRET);
     const apiKey = await vscode.window.showInputBox({
       title: 'Connect to Cantina (2/2)',
@@ -244,7 +264,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<Cantin
     if (apiKey.trim()) await context.secrets.store(API_KEY_SECRET, apiKey.trim());
     else if (!stored) return;
     const target = folder() ? vscode.ConfigurationTarget.Workspace : vscode.ConfigurationTarget.Global;
-    await config().update('repositoryId', repositoryId, target);
+    await config().update('repositoryId', repository, target);
     await config().update('source', 'api', target);
     await reload();
   };
@@ -267,10 +287,93 @@ export async function activate(context: vscode.ExtensionContext): Promise<Cantin
 
   const openOnCantina = (arg: unknown): void => {
     const finding = findingOf(arg);
-    const repositoryId = extractRepositoryId(setting('repositoryId'));
     if (!finding || finding.number === null || !repositoryId) return;
-    const base = (setting('apiBaseUrl') || 'https://cantina.xyz').replace(/\/+$/, '');
-    void vscode.env.openExternal(vscode.Uri.parse(`${base}/code/${repositoryId}/findings/${finding.number}`));
+    void vscode.env.openExternal(vscode.Uri.parse(`${baseUrl()}/code/${repositoryId}/findings/${finding.number}`));
+  };
+
+  /**
+   * Imports findings through the browser (see importer.ts) and saves them as the workspace's
+   * findings file. `repository` skips the question about which repository.
+   */
+  const runImport = async (ui: ImportUi, repository?: string): Promise<number | undefined> => {
+    const target = findingsFile();
+    if (!folder() || !target) {
+      void vscode.window.showWarningMessage('Cantina Lens: open the repository folder first, so the findings have somewhere to go.');
+      return undefined;
+    }
+    const input =
+      repository ??
+      (await vscode.window.showInputBox({
+        title: 'Import Findings from Browser',
+        prompt: 'URL of the repository on Cantina (any page of it), or its repository ID',
+        value: repositoryId ?? setting('repositoryId'),
+        ignoreFocusOut: true,
+        validateInput: (value) => (extractRepositoryId(value) ? undefined : 'Expected a URL or ID containing the repository UUID'),
+      }));
+    const id = input ? extractRepositoryId(input) : null;
+    if (!id) return undefined;
+
+    const result = await importFromBrowser(baseUrl(), id, ui);
+    if (!result) return undefined;
+
+    const directory = vscode.Uri.joinPath(target, '..');
+    await vscode.workspace.fs.createDirectory(directory);
+    // Findings are confidential. In the extension's own folder, keep them out of the audited
+    // repository's history with an ignore file that covers the whole folder.
+    const ignore = vscode.Uri.joinPath(directory, '.gitignore');
+    if (directory.path.endsWith('/.cantina') && !(await exists(ignore))) {
+      await vscode.workspace.fs.writeFile(
+        ignore,
+        new TextEncoder().encode('# Cantina findings are confidential: nothing in this folder is committed.\n*\n'),
+      );
+    }
+    const saved = {
+      repositoryId: id,
+      importedAt: new Date().toISOString(),
+      filteredTotal: result.total ?? result.findings.length,
+      findings: result.findings,
+    };
+    await vscode.workspace.fs.writeFile(target, new TextEncoder().encode(JSON.stringify(saved, null, 2) + '\n'));
+    if (setting('source') === 'api') await config().update('source', 'file', vscode.ConfigurationTarget.Workspace);
+    await reload();
+
+    const count = result.findings.length;
+    const where = vscode.workspace.asRelativePath(target, false);
+    if (result.truncated) {
+      void vscode.window.showWarningMessage(`Cantina Lens: imported the first ${count} findings into ${where}; the repository has more.`);
+    } else {
+      void vscode.window.showInformationMessage(`Cantina Lens: imported ${count} findings into ${where}.`);
+    }
+    return count;
+  };
+
+  /** The real interaction: the system browser, then the clipboard or a saved copy of the page. */
+  const browserUi: ImportUi = {
+    open: async (url) => {
+      await vscode.env.openExternal(vscode.Uri.parse(url));
+    },
+    read: async (page, problem) => {
+      const mac = process.platform === 'darwin';
+      const fromClipboard = 'Import from Clipboard';
+      const fromFile = 'Choose Saved File…';
+      const choice = await vscode.window.showInformationMessage(
+        problem ? 'That did not work. Try again?' : `Page ${page} of the findings opened in your browser`,
+        {
+          modal: true,
+          detail:
+            (problem ? `${problem}\n\n` : '') +
+            `In that browser tab, select everything (${mac ? '⌘A' : 'Ctrl+A'}) and copy (${mac ? '⌘C' : 'Ctrl+C'}), ` +
+            `then choose "${fromClipboard}". Or save the page (${mac ? '⌘S' : 'Ctrl+S'}) and choose the saved file.\n\n` +
+            'If the tab shows a sign-in page, sign in to Cantina and reload the tab first.',
+        },
+        fromClipboard,
+        fromFile,
+      );
+      if (choice === fromClipboard) return vscode.env.clipboard.readText();
+      if (choice !== fromFile) return undefined;
+      const [file] = (await vscode.window.showOpenDialog({ canSelectMany: false, openLabel: 'Import' })) ?? [];
+      return file ? new TextDecoder().decode(await vscode.workspace.fs.readFile(file)) : undefined;
+    },
   };
 
   const register = (id: string, handler: (...args: any[]) => unknown): void => {
@@ -281,6 +384,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<Cantin
   register('cantinaLens.hideHighlights', () => highlights.setEnabled(false));
   register('cantinaLens.showHighlights', () => highlights.setEnabled(true));
   register('cantinaLens.connect', connect);
+  register('cantinaLens.importFromBrowser', () => runImport(browserUi));
   register('cantinaLens.clearApiKey', async () => {
     await context.secrets.delete(API_KEY_SECRET);
     void vscode.window.showInformationMessage('Cantina Lens: the stored API key was removed.');
@@ -305,7 +409,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<Cantin
   watch();
   await reload();
 
-  return { store, highlights, tree, reload, chat: () => ChatPanel.current };
+  return { store, highlights, tree, reload, chat: () => ChatPanel.current, importFromBrowser: runImport };
 }
 
 export function deactivate(): void {}

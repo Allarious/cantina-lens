@@ -59,7 +59,7 @@
     "viewsWelcome": [
       {
         "view": "cantinaLens.findings",
-        "contents": "No findings loaded for this workspace.\n[Connect to Cantina](command:cantinaLens.connect)\n[Choose a findings file](command:cantinaLens.pickFindingsFile)\nA findings file is the JSON the Cantina API returns for a repository. By default it is read from .cantina/findings.json."
+        "contents": "No findings loaded for this workspace.\n[Import from Browser](command:cantinaLens.importFromBrowser)\nUses your Cantina sign-in in the browser. No API key needed.\n[Connect with an API Key](command:cantinaLens.connect)\n[Choose a Findings File](command:cantinaLens.pickFindingsFile)\nFindings are kept in .cantina/findings.json in this folder."
       }
     ],
     "commands": [
@@ -87,8 +87,14 @@
         "icon": "$(eye-closed)"
       },
       {
+        "command": "cantinaLens.importFromBrowser",
+        "title": "Import Findings from Browser",
+        "category": "Cantina Lens",
+        "icon": "$(cloud-download)"
+      },
+      {
         "command": "cantinaLens.connect",
-        "title": "Connect to Cantina",
+        "title": "Connect to Cantina with an API Key",
         "category": "Cantina Lens"
       },
       {
@@ -162,6 +168,11 @@
           "command": "cantinaLens.reload",
           "when": "view == cantinaLens.findings",
           "group": "navigation@3"
+        },
+        {
+          "command": "cantinaLens.importFromBrowser",
+          "when": "view == cantinaLens.findings",
+          "group": "navigation@4"
         },
         {
           "command": "cantinaLens.connect",

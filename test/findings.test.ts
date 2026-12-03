@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
+import { ImportSession, importFromBrowser } from '../src/findings/importer.ts';
+import type { ImportUi } from '../src/findings/importer.ts';
 import { locate } from '../src/findings/locate.ts';
 import { matchPath, normalizePath } from '../src/findings/match.ts';
 import { parseFindingList } from '../src/findings/parse.ts';
@@ -176,4 +178,97 @@ test('extractRepositoryId accepts an ID or a URL', () => {
   assert.equal(extractRepositoryId(`https://cantina.xyz/code/${REPO.toUpperCase()}/findings/4`), REPO);
   assert.equal(extractRepositoryId(` ${REPO} `), REPO);
   assert.equal(extractRepositoryId('my-repo'), null);
+});
+
+// The shape the live API returned for a researcher's browser session (values invented).
+const livePage = (ids: string[], nextValue?: string): string =>
+  JSON.stringify({
+    findings: ids.map((id, i) => ({
+      id,
+      number: i + 1,
+      attributedTo: 'team-1',
+      title: `Finding ${id}`,
+      description: 'text',
+      reward: null,
+      status: 'new',
+      severity: 'low',
+      likelihood: null,
+      impact: 'low',
+      relatedFiles: [{ id: `rf-${id}`, path: 'src/A.sol', language: 'Solidity', lines: { start: 6, end: 8 }, relevantContent: 'a\nb\nc' }],
+      labels: [{ id: 'l1', name: 'Not an issue', description: '', color: 'red', isSystem: false }],
+      createdBy: { userId: 'u1', name: 'Sam Example', username: 'sam', teamId: null, isBot: false },
+      createdAt: '2026-12-03T00:00:00Z',
+      locked: false,
+    })),
+    filteredTotal: 3,
+    ...(nextValue ? { nextValue } : {}),
+  });
+
+test('parses the shape the live API returns', () => {
+  const list = parseFindingList(JSON.parse(livePage(['a'])));
+  assert.equal(list.next, null);
+  assert.equal(list.total, 3);
+  const [finding] = list.findings;
+  assert.equal(finding!.createdBy, 'sam');
+  assert.deepEqual(finding!.labels, ['Not an issue']);
+  assert.deepEqual(finding!.relatedFiles[0]!.lines, { start: 6, end: 8 });
+  assert.equal(finding!.relatedFiles[0]!.language, 'Solidity');
+});
+
+/** A user who hands over the given texts in order; `undefined` means they cancel. */
+function scriptedUi(texts: Array<string | undefined>): ImportUi & { opened: string[]; problems: Array<string | undefined> } {
+  const ui = {
+    opened: [] as string[],
+    problems: [] as Array<string | undefined>,
+    open: async (url: string) => void ui.opened.push(url),
+    read: async (_page: number, problem?: string) => {
+      ui.problems.push(problem);
+      return texts.shift();
+    },
+  };
+  return ui;
+}
+
+test('imports every page through the browser and keeps the findings as Cantina sent them', async () => {
+  const ui = scriptedUi([livePage(['a', 'b'], 'cursor-2'), livePage(['c'])]);
+  const result = await importFromBrowser('https://cantina.xyz', REPO, ui);
+  assert.deepEqual(ui.opened, [
+    `https://cantina.xyz/api/v0/repositories/${REPO}/findings?limit=100&with_files=true`,
+    `https://cantina.xyz/api/v0/repositories/${REPO}/findings?limit=100&with_files=true&next=cursor-2`,
+  ]);
+  assert.equal(result!.findings.length, 3);
+  assert.equal(result!.total, 3);
+  assert.equal(result!.truncated, false);
+  // Untouched API objects, including fields the extension does not use.
+  assert.equal((result!.findings[0] as { attributedTo: string }).attributedTo, 'team-1');
+});
+
+test('a wrong paste is explained and can be retried; cancelling imports nothing', async () => {
+  const ui = scriptedUi(['<html>Sign in</html>', '{"message":"Unauthorized"}', livePage(['a'])]);
+  const result = await importFromBrowser('https://cantina.xyz', REPO, ui);
+  assert.equal(result!.findings.length, 1);
+  assert.equal(ui.opened.length, 1);
+  assert.equal(ui.problems[0], undefined);
+  assert.match(ui.problems[1]!, /not the findings page/);
+  assert.match(ui.problems[2]!, /Cantina answered "Unauthorized"/);
+
+  const cancelled = scriptedUi([livePage(['a'], 'c2'), undefined]);
+  assert.equal(await importFromBrowser('https://cantina.xyz', REPO, cancelled), undefined);
+});
+
+test('pasting the same page twice is caught, and endless paging stops', async () => {
+  const session = new ImportSession();
+  assert.deepEqual(session.add(livePage(['a', 'b'], 'c2')), { added: 2, next: 'c2' });
+  assert.throws(() => session.add(livePage(['a', 'b'], 'c2')), /already imported/);
+  assert.deepEqual(session.add(livePage(['b', 'c'])), { added: 1, next: null });
+  assert.equal(session.result(false).findings.length, 3);
+  // A repository with no findings is a valid, empty import.
+  assert.deepEqual(new ImportSession().add('{"findings":[],"filteredTotal":0}'), { added: 0, next: null });
+
+  let n = 0;
+  const endless: ImportUi = { open: async () => {}, read: async () => livePage([`f${n}`], `c${++n}`) };
+  const result = await importFromBrowser('https://cantina.xyz', REPO, endless, 3);
+  assert.equal(result!.findings.length, 3);
+  assert.equal(result!.truncated, true);
+  await assert.rejects(importFromBrowser('http://cantina.example', REPO, endless), /https/);
 });

@@ -49,15 +49,25 @@ export function extractRepositoryId(input: string): string | null {
   return match ? match[0].toLowerCase() : null;
 }
 
-export async function fetchFindings(options: ApiOptions): Promise<ApiResult> {
-  const base = options.baseUrl.trim().replace(/\/+$/, '');
-  // The key goes in a header, so never send it over plain HTTP (a local test server excepted).
+/**
+ * Address of one page of a repository's findings (100 per page, with their code locations).
+ * Throws when the base URL or the repository ID is not usable.
+ */
+export function findingsUrl(baseUrl: string, repositoryId: string, cursor?: string | null): string {
+  const base = baseUrl.trim().replace(/\/+$/, '');
+  // Credentials travel with this request, so never plain HTTP (a local test server excepted).
   if (!/^https:\/\//i.test(base) && !/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(base)) {
     throw new CantinaApiError('The Cantina base URL must start with https://');
   }
-  if (!UUID.test(options.repositoryId)) {
+  if (!UUID.test(repositoryId)) {
     throw new CantinaApiError('The repository ID should be the UUID from the repository\'s Cantina URL.');
   }
+  const query = new URLSearchParams({ limit: '100', with_files: 'true' });
+  if (cursor) query.set('next', cursor);
+  return `${base}/api/v0/repositories/${repositoryId.toLowerCase()}/findings?${query}`;
+}
+
+export async function fetchFindings(options: ApiOptions): Promise<ApiResult> {
   const doFetch: FetchLike = options.fetch ?? ((url, init) => fetch(url, init));
   const maxPages = options.maxPages ?? 50;
 
@@ -67,9 +77,7 @@ export async function fetchFindings(options: ApiOptions): Promise<ApiResult> {
   let cursor: string | null = null;
 
   for (let page = 0; page < maxPages; page++) {
-    const query = new URLSearchParams({ limit: '100', with_files: 'true' });
-    if (cursor) query.set('next', cursor);
-    const url = `${base}/api/v0/repositories/${options.repositoryId}/findings?${query}`;
+    const url = findingsUrl(options.baseUrl, options.repositoryId, cursor);
 
     let response: FetchResponse;
     try {
