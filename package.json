@@ -29,11 +29,14 @@
     "typecheck": "tsc -p .",
     "test": "node --test \"test/*.test.ts\"",
     "test:integration": "node esbuild.mjs && node test/integration/launch.mjs",
-    "check": "npm run typecheck && npm test && npm run build"
+    "check": "npm run typecheck && npm test && npm run build",
+    "vscode:prepublish": "node esbuild.mjs",
+    "package": "vsce package --no-dependencies --allow-missing-repository --skip-license"
   },
   "devDependencies": {
     "@types/node": "^24.0.0",
     "@types/vscode": "~1.95.0",
+    "@vscode/vsce": "^4.1.1",
     "esbuild": "^0.28.2",
     "typescript": "^7.0.2"
   },

@@ -11,6 +11,9 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
+// The copy of the extension to load. Defaults to this folder; point it at an unpacked .vsix to
+// check that the packaged files are enough on their own.
+const extension = process.env.CANTINA_LENS_EXTENSION_DIR ? resolve(process.env.CANTINA_LENS_EXTENSION_DIR) : root;
 const code = process.env.VSCODE_BIN ?? '/Applications/Visual Studio Code.app/Contents/MacOS/Code';
 if (!existsSync(code)) {
   console.error(`VS Code not found at ${code}. Set VSCODE_BIN to its executable.`);
@@ -46,7 +49,7 @@ env.FAKE_CLAUDE_LOG = calls;
 const child = spawn(
   code,
   [
-    `--extensionDevelopmentPath=${root}`,
+    `--extensionDevelopmentPath=${extension}`,
     `--extensionTestsPath=${join(root, 'test/integration/suite.cjs')}`,
     `--user-data-dir=${profile}`,
     `--extensions-dir=${join(profile, 'extensions')}`,

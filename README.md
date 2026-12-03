@@ -18,16 +18,33 @@ Highlights follow the code. Cantina reports line numbers plus the code it saw th
 checkout is at a different commit the extension looks for that code and highlights it where it is
 now. A dashed grey marker means the reported code is no longer in the file.
 
-## Try it
+## Install
 
 ```bash
 npm install
+npm run package
+code --install-extension cantina-lens-0.1.0.vsix
+```
+
+`npm run package` builds `cantina-lens-0.1.0.vsix`, a single file that holds the whole extension.
+Anyone can install that file the same way, or from VS Code's Extensions panel with
+"Install from VSIX…". In Cursor, use `cursor --install-extension`. Reload open windows afterwards.
+
+## Try it on the sample
+
+
+With the extension installed, open the sample folder: a small contract with five sample findings.
+
+```bash
+code test/fixtures/workspace
+```
+
+To run from source without installing, press F5 in this folder, or:
+
+```bash
 npm run build
 code --extensionDevelopmentPath="$PWD" test/fixtures/workspace
 ```
-
-That opens a second VS Code window with the extension loaded on a small sample contract and five
-sample findings. In VS Code you can also press F5 in this folder.
 
 ## Where findings come from
 
@@ -74,6 +91,7 @@ redirect your API key or choose which program is run.
 ```bash
 npm run check             # type-check, unit tests, build
 npm run test:integration  # drives the extension inside your installed VS Code
+npm run package           # builds the .vsix
 ```
 
 The integration run opens a VS Code window for a few seconds. It uses a throwaway profile and a
