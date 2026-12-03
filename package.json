@@ -1,0 +1,277 @@
+{
+  "name": "cantina-lens",
+  "displayName": "Cantina Lens",
+  "description": "See Cantina findings on the code they affect, and discuss selected code with Claude in a side chat.",
+  "version": "0.1.0",
+  "publisher": "local-dev",
+  "private": true,
+  "license": "UNLICENSED",
+  "type": "module",
+  "engines": {
+    "vscode": "^1.95.0"
+  },
+  "categories": [
+    "Other"
+  ],
+  "main": "./dist/extension.cjs",
+  "activationEvents": [
+    "onStartupFinished"
+  ],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": true
+    },
+    "virtualWorkspaces": false
+  },
+  "scripts": {
+    "build": "node esbuild.mjs",
+    "watch": "node esbuild.mjs --watch",
+    "typecheck": "tsc -p .",
+    "test": "node --test \"test/*.test.ts\"",
+    "test:integration": "node esbuild.mjs && node test/integration/launch.mjs",
+    "check": "npm run typecheck && npm test && npm run build"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "@types/vscode": "~1.95.0",
+    "esbuild": "^0.28.2",
+    "typescript": "^7.0.2"
+  },
+  "contributes": {
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "cantinaLens",
+          "title": "Cantina Lens",
+          "icon": "media/icon.svg"
+        }
+      ]
+    },
+    "views": {
+      "cantinaLens": [
+        {
+          "id": "cantinaLens.findings",
+          "name": "Findings",
+          "icon": "media/icon.svg"
+        }
+      ]
+    },
+    "viewsWelcome": [
+      {
+        "view": "cantinaLens.findings",
+        "contents": "No findings loaded for this workspace.\n[Connect to Cantina](command:cantinaLens.connect)\n[Choose a findings file](command:cantinaLens.pickFindingsFile)\nA findings file is the JSON the Cantina API returns for a repository. By default it is read from .cantina/findings.json."
+      }
+    ],
+    "commands": [
+      {
+        "command": "cantinaLens.reload",
+        "title": "Reload Findings",
+        "category": "Cantina Lens",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "cantinaLens.toggleHighlights",
+        "title": "Toggle Finding Highlights",
+        "category": "Cantina Lens"
+      },
+      {
+        "command": "cantinaLens.hideHighlights",
+        "title": "Hide Finding Highlights",
+        "category": "Cantina Lens",
+        "icon": "$(eye)"
+      },
+      {
+        "command": "cantinaLens.showHighlights",
+        "title": "Show Finding Highlights",
+        "category": "Cantina Lens",
+        "icon": "$(eye-closed)"
+      },
+      {
+        "command": "cantinaLens.connect",
+        "title": "Connect to Cantina",
+        "category": "Cantina Lens"
+      },
+      {
+        "command": "cantinaLens.clearApiKey",
+        "title": "Forget Cantina API Key",
+        "category": "Cantina Lens"
+      },
+      {
+        "command": "cantinaLens.pickFindingsFile",
+        "title": "Choose Findings File",
+        "category": "Cantina Lens"
+      },
+      {
+        "command": "cantinaLens.discussSelection",
+        "title": "Discuss Selection with Claude",
+        "category": "Cantina Lens",
+        "icon": "$(comment-discussion)"
+      },
+      {
+        "command": "cantinaLens.discussFinding",
+        "title": "Discuss Finding with Claude",
+        "category": "Cantina Lens",
+        "icon": "$(comment-discussion)"
+      },
+      {
+        "command": "cantinaLens.openOnCantina",
+        "title": "Open Finding on Cantina",
+        "category": "Cantina Lens",
+        "icon": "$(link-external)"
+      },
+      {
+        "command": "cantinaLens.openChat",
+        "title": "Open Side Chat",
+        "category": "Cantina Lens",
+        "icon": "$(comment)"
+      },
+      {
+        "command": "cantinaLens.newChat",
+        "title": "New Side Chat",
+        "category": "Cantina Lens"
+      },
+      {
+        "command": "cantinaLens.openLocation",
+        "title": "Open Finding Location",
+        "category": "Cantina Lens"
+      },
+      {
+        "command": "cantinaLens.revealFinding",
+        "title": "Show Finding in List",
+        "category": "Cantina Lens"
+      }
+    ],
+    "menus": {
+      "view/title": [
+        {
+          "command": "cantinaLens.hideHighlights",
+          "when": "view == cantinaLens.findings && cantinaLens.highlightsOn",
+          "group": "navigation@1"
+        },
+        {
+          "command": "cantinaLens.showHighlights",
+          "when": "view == cantinaLens.findings && !cantinaLens.highlightsOn",
+          "group": "navigation@1"
+        },
+        {
+          "command": "cantinaLens.openChat",
+          "when": "view == cantinaLens.findings",
+          "group": "navigation@2"
+        },
+        {
+          "command": "cantinaLens.reload",
+          "when": "view == cantinaLens.findings",
+          "group": "navigation@3"
+        },
+        {
+          "command": "cantinaLens.connect",
+          "when": "view == cantinaLens.findings",
+          "group": "source@1"
+        },
+        {
+          "command": "cantinaLens.pickFindingsFile",
+          "when": "view == cantinaLens.findings",
+          "group": "source@2"
+        }
+      ],
+      "view/item/context": [
+        {
+          "command": "cantinaLens.discussFinding",
+          "when": "view == cantinaLens.findings && viewItem =~ /^finding/",
+          "group": "inline@1"
+        },
+        {
+          "command": "cantinaLens.openOnCantina",
+          "when": "view == cantinaLens.findings && viewItem == finding.linked",
+          "group": "inline@2"
+        }
+      ],
+      "editor/context": [
+        {
+          "command": "cantinaLens.discussSelection",
+          "group": "navigation@90"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "cantinaLens.hideHighlights",
+          "when": "false"
+        },
+        {
+          "command": "cantinaLens.showHighlights",
+          "when": "false"
+        },
+        {
+          "command": "cantinaLens.discussFinding",
+          "when": "false"
+        },
+        {
+          "command": "cantinaLens.openOnCantina",
+          "when": "false"
+        },
+        {
+          "command": "cantinaLens.openLocation",
+          "when": "false"
+        },
+        {
+          "command": "cantinaLens.revealFinding",
+          "when": "false"
+        }
+      ]
+    },
+    "keybindings": [
+      {
+        "command": "cantinaLens.discussSelection",
+        "key": "ctrl+alt+l",
+        "mac": "cmd+alt+l",
+        "when": "editorTextFocus"
+      }
+    ],
+    "configuration": {
+      "title": "Cantina Lens",
+      "properties": {
+        "cantinaLens.source": {
+          "type": "string",
+          "enum": [
+            "file",
+            "api"
+          ],
+          "enumDescriptions": [
+            "Read findings from a JSON file in the workspace.",
+            "Fetch findings from the Cantina API for cantinaLens.repositoryId."
+          ],
+          "default": "file",
+          "description": "Where findings come from."
+        },
+        "cantinaLens.findingsFile": {
+          "type": "string",
+          "default": ".cantina/findings.json",
+          "description": "Findings JSON file, relative to the workspace folder (or absolute). Same shape as the Cantina API's list-findings response."
+        },
+        "cantinaLens.repositoryId": {
+          "type": "string",
+          "default": "",
+          "description": "Cantina repository ID: the UUID in the repository's Cantina URL."
+        },
+        "cantinaLens.apiBaseUrl": {
+          "type": "string",
+          "default": "https://cantina.xyz",
+          "scope": "application",
+          "description": "Host the Cantina API key is sent to. Can only be set in user settings, so a workspace cannot redirect your key."
+        },
+        "cantinaLens.claudePath": {
+          "type": "string",
+          "default": "claude",
+          "scope": "machine",
+          "description": "Path to the Claude Code CLI. Can only be set in user settings, so a workspace cannot choose what gets executed."
+        },
+        "cantinaLens.claudeModel": {
+          "type": "string",
+          "default": "",
+          "scope": "machine",
+          "description": "Model for the side chat (for example \"sonnet\" or \"opus\"). Empty uses the CLI's default."
+        }
+      }
+    }
+  }
+}

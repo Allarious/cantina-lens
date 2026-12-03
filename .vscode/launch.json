@@ -1,0 +1,16 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Run Cantina Lens (sample workspace)",
+      "type": "extensionHost",
+      "request": "launch",
+      "args": [
+        "--extensionDevelopmentPath=${workspaceFolder}",
+        "${workspaceFolder}/test/fixtures/workspace"
+      ],
+      "outFiles": ["${workspaceFolder}/dist/**/*"],
+      "preLaunchTask": "npm: build"
+    }
+  ]
+}

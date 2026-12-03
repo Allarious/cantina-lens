@@ -1,0 +1,170 @@
+// Runs inside the side chat's webview. It draws the state the extension sends and reports
+// what the user does; the conversation itself lives in the extension (chatPanel.ts).
+
+import { renderMarkdown } from '../shared/markdown.ts';
+
+interface Message {
+  role: 'user' | 'assistant';
+  text: string;
+  chips?: string[];
+  tools?: string[];
+  error?: boolean;
+  note?: string;
+  pending?: boolean;
+}
+
+interface State {
+  messages: Message[];
+  attachments: string[];
+  busy: boolean;
+}
+
+type Incoming =
+  | ({ type: 'state' } & State)
+  | { type: 'delta'; text: string }
+  | { type: 'tool'; label: string }
+  | { type: 'focus' };
+
+declare function acquireVsCodeApi(): { postMessage(message: unknown): void };
+
+const host = acquireVsCodeApi();
+const byId = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
+const list = byId('messages');
+const chipBar = byId('chips');
+const input = byId<HTMLTextAreaElement>('input');
+const sendButton = byId<HTMLButtonElement>('send');
+const newButton = byId<HTMLButtonElement>('new');
+
+let state: State = { messages: [], attachments: [], busy: false };
+/** Parts of the reply being streamed, kept so a delta redraws one element, not the list. */
+let liveBody: HTMLElement | null = null;
+let liveTools: HTMLElement | null = null;
+let livePending: HTMLElement | null = null;
+let frame = 0;
+
+function el(tag: string, className?: string, text?: string): HTMLElement {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+
+function chipRow(labels: string[], removable: boolean): HTMLElement {
+  const row = el('div', 'chips');
+  labels.forEach((label, index) => {
+    const chip = el('span', 'chip', label);
+    if (removable) {
+      const remove = el('button', 'remove', '×');
+      remove.title = 'Remove';
+      remove.addEventListener('click', () => host.postMessage({ type: 'removeAttachment', index }));
+      chip.append(remove);
+    }
+    row.append(chip);
+  });
+  return row;
+}
+
+function nearBottom(): boolean {
+  return list.scrollHeight - list.scrollTop - list.clientHeight < 60;
+}
+
+function renderAll(): void {
+  const stick = nearBottom();
+  liveBody = liveTools = livePending = null;
+  const nodes: HTMLElement[] = [];
+  if (state.messages.length === 0) {
+    const empty = el('div', 'empty');
+    empty.append(
+      el('p', undefined, 'Select code in the editor and choose “Discuss Selection with Claude”, or pick a finding in the Cantina Lens panel.'),
+      el('p', undefined, 'The selection, and any Cantina findings that touch it, come along as context.'),
+    );
+    nodes.push(empty);
+  }
+  for (const message of state.messages) {
+    const wrap = el('div', `msg ${message.role}${message.error ? ' error' : ''}`);
+    if (message.chips?.length) wrap.append(chipRow(message.chips, false));
+    if (message.role === 'user') {
+      wrap.append(el('div', 'body', message.text));
+    } else {
+      const tools = el('div', 'tools');
+      for (const tool of message.tools ?? []) tools.append(el('div', 'tool', tool));
+      const body = el('div', 'body markdown');
+      // renderMarkdown escapes its input; nothing in a reply reaches the page as live HTML.
+      body.innerHTML = renderMarkdown(message.text);
+      wrap.append(tools, body);
+      if (message.pending) {
+        const pending = el('div', 'pending', message.text ? '' : 'Thinking…');
+        wrap.append(pending);
+        liveBody = body;
+        liveTools = tools;
+        livePending = pending;
+      }
+      if (message.note) wrap.append(el('div', 'note', message.note));
+    }
+    nodes.push(wrap);
+  }
+  list.replaceChildren(...nodes);
+  chipBar.replaceChildren(...chipRow(state.attachments, true).childNodes);
+  chipBar.hidden = state.attachments.length === 0;
+  sendButton.textContent = state.busy ? 'Stop' : 'Send';
+  sendButton.classList.toggle('stop', state.busy);
+  if (stick) list.scrollTop = list.scrollHeight;
+  host.postMessage({ type: 'rendered', count: list.querySelectorAll('.msg').length });
+}
+
+function drawLive(): void {
+  frame = 0;
+  const last = state.messages[state.messages.length - 1];
+  if (!last || !liveBody) return;
+  const stick = nearBottom();
+  liveBody.innerHTML = renderMarkdown(last.text);
+  if (livePending) livePending.textContent = '';
+  if (stick) list.scrollTop = list.scrollHeight;
+}
+
+window.addEventListener('message', (event: MessageEvent<Incoming>) => {
+  const message = event.data;
+  const last = state.messages[state.messages.length - 1];
+  switch (message.type) {
+    case 'state':
+      state = { messages: message.messages, attachments: message.attachments, busy: message.busy };
+      renderAll();
+      break;
+    case 'delta':
+      if (!last || last.role !== 'assistant') break;
+      last.text += message.text;
+      // Many deltas arrive per frame; draw once per frame.
+      if (!frame) frame = requestAnimationFrame(drawLive);
+      break;
+    case 'tool':
+      if (!last || last.role !== 'assistant') break;
+      (last.tools ??= []).push(message.label);
+      liveTools?.append(el('div', 'tool', message.label));
+      if (livePending && !last.text) livePending.textContent = 'Reading the code…';
+      break;
+    case 'focus':
+      input.focus();
+      break;
+  }
+});
+
+function submit(): void {
+  if (state.busy) {
+    host.postMessage({ type: 'cancel' });
+    return;
+  }
+  if (!input.value.trim() && state.attachments.length === 0) return;
+  host.postMessage({ type: 'send', text: input.value });
+  input.value = '';
+}
+
+sendButton.addEventListener('click', submit);
+newButton.addEventListener('click', () => host.postMessage({ type: 'new' }));
+input.addEventListener('keydown', (event) => {
+  if (event.key !== 'Enter' || event.shiftKey || event.isComposing) return;
+  event.preventDefault();
+  if (!state.busy) submit();
+});
+
+renderAll();
+host.postMessage({ type: 'ready' });

@@ -1,0 +1,107 @@
+{
+  "findings": [
+    {
+      "id": "0b9f3c1e-6c0e-4a43-9a52-1f6f0d6a1a01",
+      "number": 1,
+      "title": "withdraw() sends ETH before updating the balance (reentrancy)",
+      "description": "`withdraw` performs the external call before it decreases `balances[msg.sender]`. A contract caller can re-enter `withdraw` from its receive hook and drain the vault.\n\n**Recommendation:** update the balance before the call, or add a reentrancy guard.",
+      "status": "confirmed",
+      "severity": "high",
+      "createdBy": { "username": "sample-researcher" },
+      "labels": [{ "name": "reentrancy", "color": "red" }],
+      "relatedFiles": [
+        {
+          "id": "5a1d7c8e-0001-4b6f-8a11-000000000001",
+          "path": "src/Vault.sol",
+          "language": "solidity",
+          "lines": { "start": 18, "end": 23 },
+          "relevantContent": "    function withdraw(uint256 amount) external {\n        require(balances[msg.sender] >= amount, \"insufficient\");\n        (bool ok, ) = msg.sender.call{value: amount}(\"\");\n        require(ok, \"transfer failed\");\n        balances[msg.sender] -= amount;\n    }"
+        }
+      ]
+    },
+    {
+      "id": "0b9f3c1e-6c0e-4a43-9a52-1f6f0d6a1a02",
+      "number": 2,
+      "title": "setFee() has no access control",
+      "description": "Anyone can call `setFee` and set the fee to any value. The line numbers in this sample finding are from an older commit on purpose, to show the highlight following the code.",
+      "status": "new",
+      "severity": "medium",
+      "createdBy": "sample-researcher",
+      "labels": [],
+      "relatedFiles": [
+        {
+          "id": "5a1d7c8e-0001-4b6f-8a11-000000000002",
+          "path": "src/Vault.sol",
+          "language": "solidity",
+          "lines": { "start": 12, "end": 14 },
+          "relevantContent": "    function setFee(uint256 newFeeBps) external {\n        feeBps = newFeeBps;\n    }"
+        }
+      ]
+    },
+    {
+      "id": "0b9f3c1e-6c0e-4a43-9a52-1f6f0d6a1a03",
+      "number": 3,
+      "title": "sweep() uses transfer(), which forwards a fixed gas stipend",
+      "description": "`transfer` forwards 2300 gas and reverts for recipients that need more, such as multisig wallets.",
+      "status": "acknowledged",
+      "severity": "low",
+      "createdBy": "sample-researcher",
+      "labels": [],
+      "relatedFiles": [
+        {
+          "id": "5a1d7c8e-0001-4b6f-8a11-000000000003",
+          "path": "src/Vault.sol",
+          "language": "solidity",
+          "lines": { "start": 31, "end": 31 }
+        }
+      ]
+    },
+    {
+      "id": "0b9f3c1e-6c0e-4a43-9a52-1f6f0d6a1a04",
+      "number": 4,
+      "title": "Oracle price can be pushed by anyone and is read without a staleness check",
+      "description": "`push` is unrestricted and `read` returns `price` without looking at `updatedAt`.",
+      "status": "new",
+      "severity": "critical",
+      "createdBy": "sample-researcher",
+      "labels": [],
+      "relatedFiles": [
+        {
+          "id": "5a1d7c8e-0001-4b6f-8a11-000000000004",
+          "path": "src/Oracle.sol",
+          "language": "solidity",
+          "lines": { "start": 9, "end": 12 },
+          "relevantContent": "    function push(uint256 newPrice) external {\n        price = newPrice;\n        updatedAt = block.timestamp;\n    }"
+        },
+        {
+          "id": "5a1d7c8e-0001-4b6f-8a11-000000000005",
+          "path": "src/Oracle.sol",
+          "language": "solidity",
+          "lines": { "start": 14, "end": 16 },
+          "relevantContent": "    function read() external view returns (uint256) {\n        return price;\n    }"
+        }
+      ]
+    },
+    {
+      "id": "0b9f3c1e-6c0e-4a43-9a52-1f6f0d6a1a05",
+      "number": 5,
+      "title": "Unused pause() modifier",
+      "description": "This sample finding points at code that has since been removed, to show how an out-of-date location looks.",
+      "status": "fixed",
+      "severity": "informational",
+      "createdBy": "sample-researcher",
+      "labels": [],
+      "relatedFiles": [
+        {
+          "id": "5a1d7c8e-0001-4b6f-8a11-000000000006",
+          "path": "src/Vault.sol",
+          "language": "solidity",
+          "lines": { "start": 5, "end": 6 },
+          "relevantContent": "    modifier whenNotPaused() {\n        require(!paused, \"paused\");"
+        }
+      ]
+    }
+  ],
+  "nextValue": null,
+  "filteredTotal": 5
+}

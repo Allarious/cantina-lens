@@ -1,0 +1,204 @@
+// Runs inside VS Code's extension host (started by launch.mjs) and drives the real extension:
+// real tree view, real editors, real webview. Only the Claude CLI is a stand-in.
+
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vscode = require('vscode');
+
+const FAKE_SESSION = '11111111-2222-4333-8444-555555555555';
+const ID = (n) => `0b9f3c1e-6c0e-4a43-9a52-1f6f0d6a1a0${n}`;
+
+async function until(condition, what, ms = 8000) {
+  const deadline = Date.now() + ms;
+  while (!(await condition())) {
+    if (Date.now() > deadline) throw new Error(`Timed out waiting for ${what}`);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+}
+
+async function main(step) {
+  const workspace = process.env.CANTINA_LENS_TEST_WORKSPACE;
+  const extension = vscode.extensions.getExtension('local-dev.cantina-lens');
+  assert.ok(extension, 'the extension is present');
+  const api = await extension.activate();
+  const calls = () =>
+    fs.existsSync(process.env.FAKE_CLAUDE_LOG)
+      ? fs.readFileSync(process.env.FAKE_CLAUDE_LOG, 'utf8').trim().split('\n').map((line) => JSON.parse(line))
+      : [];
+
+  await step('loads the findings file on activation', async () => {
+    assert.equal(api.store.findings.length, 5);
+    assert.equal(api.store.origin, '.cantina/findings.json');
+  });
+
+  await step('groups findings by severity in the side panel', async () => {
+    const groups = api.tree.getChildren();
+    assert.deepEqual(
+      groups.map((group) => [api.tree.getTreeItem(group).label, api.tree.getTreeItem(group).description]),
+      [['Critical', '1'], ['High', '1'], ['Medium', '1'], ['Low', '1'], ['Informational', '1']],
+    );
+    const [high] = api.tree.getChildren(groups[1]);
+    const item = api.tree.getTreeItem(high);
+    assert.equal(item.label, '#1 withdraw() sends ETH before updating the balance (reentrancy)');
+    assert.equal(item.description, 'confirmed');
+    assert.equal(item.command.command, 'cantinaLens.openLocation');
+    // A finding with two locations lists both.
+    const [critical] = api.tree.getChildren(groups[0]);
+    assert.deepEqual(
+      api.tree.getChildren(critical).map((node) => api.tree.getTreeItem(node).label),
+      ['src/Oracle.sol:9-12', 'src/Oracle.sol:14-16'],
+    );
+    await vscode.commands.executeCommand('cantinaLens.revealFinding', ID(1));
+  });
+
+  let editor;
+  await step('opens a finding at the code, following it to where it moved', async () => {
+    await vscode.commands.executeCommand('cantinaLens.openLocation', ID(2), 0);
+    editor = vscode.window.activeTextEditor;
+    assert.ok(editor, 'an editor is open');
+    assert.ok(editor.document.uri.path.endsWith('/src/Vault.sol'));
+    // Reported at line 12, the code is at line 25 (zero-based 24).
+    assert.equal(editor.selection.active.line, 24);
+  });
+
+  const anchors = () =>
+    Object.fromEntries(
+      api.highlights
+        .locatedIn(editor.document)
+        .map((item) => [item.finding.number, [item.range.start.line, item.range.end.line, item.anchor]]),
+    );
+
+  await step('locates every finding in the open file', async () => {
+    assert.deepEqual(anchors(), {
+      1: [17, 22, 'exact'],
+      2: [24, 26, 'moved'],
+      3: [30, 30, 'unverified'],
+      5: [4, 5, 'stale'],
+    });
+  });
+
+  await step('toggles highlights', async () => {
+    assert.equal(api.highlights.enabled, true);
+    await vscode.commands.executeCommand('cantinaLens.toggleHighlights');
+    assert.equal(api.highlights.enabled, false);
+    await vscode.commands.executeCommand('cantinaLens.showHighlights');
+    assert.equal(api.highlights.enabled, true);
+  });
+
+  await step('highlights follow the code while it is edited', async () => {
+    await editor.edit((edit) => edit.insert(new vscode.Position(0, 0), '// one\n// two\n'));
+    assert.deepEqual(anchors()[1], [19, 24, 'moved']);
+    await vscode.commands.executeCommand('workbench.action.files.revert');
+    assert.deepEqual(anchors()[1], [17, 22, 'exact']);
+  });
+
+  let chat;
+  await step('discussing a selection attaches the code and the findings that touch it', async () => {
+    editor = await vscode.window.showTextDocument(editor.document);
+    editor.selection = new vscode.Selection(19, 0, 21, 0);
+    await vscode.commands.executeCommand('cantinaLens.discussSelection');
+    chat = api.chat();
+    assert.ok(chat, 'the side chat opened');
+    const [code, finding, ...rest] = chat.pendingAttachments;
+    assert.deepEqual(
+      { kind: code.kind, path: code.path, startLine: code.startLine, endLine: code.endLine },
+      { kind: 'code', path: 'src/Vault.sol', startLine: 20, endLine: 21 },
+    );
+    assert.ok(code.text.includes('msg.sender.call{value: amount}'));
+    assert.equal(finding.finding.number, 1);
+    assert.equal(rest.length, 0);
+  });
+
+  await step('the side chat webview loads its script', async () => {
+    await until(() => Promise.race([chat.ready.then(() => true), new Promise((r) => setTimeout(() => r(false), 100))]), 'the webview', 20000);
+  });
+
+  await step('a question goes through the CLI and the reply streams back', async () => {
+    await chat.send('Is this reentrant?');
+    assert.equal(chat.busy, false);
+    const [user, reply] = chat.messages;
+    assert.equal(user.text, 'Is this reentrant?');
+    // Long finding titles are cut to 60 characters on the chip.
+    assert.deepEqual(user.chips, ['src/Vault.sol:20-21', '#1 withdraw() sends ETH before updating the balance (reentr…']);
+    assert.equal(user.chips[1].length, 60);
+    assert.ok(reply.text.startsWith('Let me read the file.\n\nYou asked: **Is this reentrant?**'), reply.text);
+    assert.deepEqual(reply.tools, ['Read src/Vault.sol']);
+    assert.ok(!reply.error && !reply.pending);
+    assert.equal(chat.pendingAttachments.length, 0);
+
+    const [call] = calls();
+    assert.equal(fs.realpathSync(call.cwd), fs.realpathSync(workspace));
+    assert.equal(call.args[call.args.indexOf('--tools') + 1], 'Read,Grep,Glob');
+    assert.equal(call.args[call.args.indexOf('--setting-sources') + 1], 'user');
+    assert.ok(!call.args.includes('--resume'));
+    assert.ok(call.prompt.includes('<selection path="src/Vault.sol" lines="20-21">'));
+    assert.ok(call.prompt.includes('<cantina_finding number="1" severity="High" status="confirmed">'));
+    assert.ok(call.prompt.endsWith('Is this reentrant?'));
+  });
+
+  await step('a follow-up continues the same session', async () => {
+    await chat.send('And the fix?');
+    assert.equal(chat.messages.length, 4);
+    const call = calls()[1];
+    assert.equal(call.args[call.args.indexOf('--resume') + 1], FAKE_SESSION);
+    assert.equal(call.prompt, 'And the fix?');
+  });
+
+  await step('the webview has drawn all four messages', async () => {
+    await until(() => chat.rendered === 4, `4 drawn messages (got ${chat.rendered})`);
+  });
+
+  await step('a finding can be sent to the chat, and New chat clears it', async () => {
+    await vscode.commands.executeCommand('cantinaLens.discussFinding', ID(4));
+    assert.deepEqual(chat.pendingAttachments.map((a) => a.finding.number), [4]);
+    await vscode.commands.executeCommand('cantinaLens.newChat');
+    assert.equal(chat.messages.length, 0);
+    assert.equal(chat.pendingAttachments.length, 0);
+    await until(() => chat.rendered === 0, 'an empty chat');
+  });
+
+  await step('a rewritten findings file is picked up without a reload', async () => {
+    const file = path.join(workspace, '.cantina/findings.json');
+    const list = JSON.parse(fs.readFileSync(file, 'utf8'));
+    fs.writeFileSync(file, JSON.stringify({ findings: list.findings.slice(0, 2) }));
+    await until(() => api.store.findings.length === 2, 'the watcher to reload the file');
+    assert.deepEqual(Object.keys(anchors()), ['1', '2']);
+  });
+
+  await step('a broken findings file is reported and the list is kept', async () => {
+    fs.writeFileSync(path.join(workspace, '.cantina/findings.json'), '{ not json');
+    await vscode.commands.executeCommand('cantinaLens.reload');
+    assert.equal(api.store.findings.length, 2);
+  });
+
+  await vscode.commands.executeCommand('workbench.action.closeAllEditors');
+}
+
+exports.run = async function run() {
+  const passed = [];
+  const report = (extra) =>
+    fs.writeFileSync(
+      process.env.CANTINA_LENS_TEST_OUT,
+      JSON.stringify({ passed, vscode: vscode.version, ...extra }, null, 2),
+    );
+  const step = async (name, fn) => {
+    try {
+      await fn();
+    } catch (err) {
+      err.message = `${name}: ${err.message}`;
+      throw err;
+    }
+    passed.push(name);
+  };
+  try {
+    await Promise.race([
+      main(step),
+      new Promise((_, reject) => setTimeout(() => reject(new Error('suite timed out after 90s')), 90_000)),
+    ]);
+    report({ ok: true });
+  } catch (err) {
+    report({ ok: false, error: String((err && err.stack) || err) });
+    throw err;
+  }
+};
