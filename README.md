@@ -13,6 +13,8 @@ with Claude about the code you select.
 - **Side chat.** Select code, then right-click → "Discuss Selection with Claude" (`⌥⌘L`). A chat
   opens beside the editor with the selection attached, together with any findings that touch
   those lines. Findings can also be sent to the chat from the panel or from a highlight's hover.
+- **Tutor mode.** Select code, then right-click → "Teach Me This Code (Socratic Tutor)". Instead
+  of explaining the code, Claude teaches it by asking you questions. See [Tutor mode](#tutor-mode).
 
 Highlights follow the code. Cantina reports line numbers plus the code it saw there; if your
 checkout is at a different commit the extension looks for that code and highlights it where it is
@@ -23,15 +25,15 @@ now. A dashed grey marker means the reported code is no longer in the file.
 ```bash
 npm install
 npm run package
-code --install-extension cantina-lens-0.1.0.vsix
+code --install-extension cantina-lens.vsix
 ```
 
-`npm run package` builds `cantina-lens-0.1.0.vsix`, a single file that holds the whole extension.
+`npm run package` builds `cantina-lens.vsix`, a single file that holds the whole extension.
 Anyone can install that file the same way, or from VS Code's Extensions panel with
 "Install from VSIX…". In Cursor, use `cursor --install-extension`. Reload open windows afterwards.
+To update, pull, then run the last two commands again. [CHANGELOG.md](CHANGELOG.md) lists what changed.
 
 ## Try it on the sample
-
 
 With the extension installed, open the sample folder: a small contract with five sample findings.
 
@@ -71,6 +73,33 @@ way you signed it in. Nothing else talks to Anthropic. Each chat is started with
   repository under review are not loaded.
 
 If the chat says "Not logged in", run `claude` in a terminal and sign in with `/login`.
+
+## Tutor mode
+
+For code you want to understand, not just have explained. Select it and choose
+"Teach Me This Code (Socratic Tutor)" from the right-click menu or the command palette, then
+press Enter in the chat (or first type what you want to get out of it). The **Tutor** button in
+the chat's header switches the mode on and off for the conversation you are in.
+
+In tutor mode Claude:
+
+- splits the code into a handful of subskills (what it is for, the state it touches, who can
+  call it, the order of its effects, its edge cases, how it could be misused);
+- starts with a few diagnostic questions to see what you already know;
+- then asks one question at a time, tied to file and line, and does not hand you the answer:
+  a wrong answer gets a narrower question, a right one sometimes gets pushback;
+- keeps a skill map with a level from 0 to 5 per subskill, raised only on answers you actually
+  gave, and re-tests earlier subskills without warning;
+- leads you to a weakness in the code, or to an attached Cantina finding, without stating it first.
+
+You can say `show progress`, `harder`, `easier`, `just tell me` (a direct answer to the current
+question only) and `save state` (a block you can paste into a new chat after `resume from:`)
+at any time. "Discuss Selection with Claude" adds more code to the session without leaving the mode.
+
+The approach follows Jane Street's
+[socratic-tutor](https://github.com/janestreet/agent_skills/blob/master/socratic-tutor/SKILL.md)
+agent skill, rewritten for reading code under audit. The same read-only limits apply as in the
+ordinary chat.
 
 ## Settings
 

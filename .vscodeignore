@@ -1,5 +1,5 @@
 # What is left out of the packaged extension. It ships only package.json, README.md,
-# dist/ (the bundled code) and media/.
+# CHANGELOG.md, dist/ (the bundled code) and media/.
 .vscode/**
 src/**
 test/**
@@ -10,3 +10,4 @@ tsconfig.json
 package-lock.json
 .vscodeignore
 **/*.vsix
+.gitignore

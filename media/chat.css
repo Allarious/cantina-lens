@@ -31,6 +31,11 @@ header .title {
   color: var(--vscode-descriptionForeground);
 }
 
+header .actions {
+  display: flex;
+  gap: 6px;
+}
+
 main {
   flex: 1;
   overflow-y: auto;
@@ -263,6 +268,16 @@ button.stop:hover {
 button.quiet {
   padding: 2px 10px;
   font-size: 0.9em;
+}
+
+/* A switch that is on looks like the primary button. */
+button.toggle[aria-pressed='true'] {
+  color: var(--vscode-button-foreground);
+  background: var(--vscode-button-background);
+}
+
+button.toggle[aria-pressed='true']:hover {
+  background: var(--vscode-button-hoverBackground);
 }
 
 .hint {

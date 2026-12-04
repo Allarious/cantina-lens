@@ -13,11 +13,26 @@ interface Message {
   pending?: boolean;
 }
 
+type Mode = 'discuss' | 'tutor';
+
 interface State {
   messages: Message[];
   attachments: string[];
   busy: boolean;
+  mode: Mode;
 }
+
+/** What changes on screen with the mode. */
+const MODE_TEXT: Record<Mode, { placeholder: string; hint: string }> = {
+  discuss: {
+    placeholder: 'Ask about the attached code or finding…',
+    hint: 'Enter to send · Shift+Enter for a new line · Claude can read this repository but not change it',
+  },
+  tutor: {
+    placeholder: 'Answer the question, or press Enter to start on the attached code…',
+    hint: 'Tutor mode: one question at a time · you can say “show progress”, “harder”, “easier”, “just tell me” or “save state”',
+  },
+};
 
 type Incoming =
   | ({ type: 'state' } & State)
@@ -34,8 +49,10 @@ const chipBar = byId('chips');
 const input = byId<HTMLTextAreaElement>('input');
 const sendButton = byId<HTMLButtonElement>('send');
 const newButton = byId<HTMLButtonElement>('new');
+const tutorButton = byId<HTMLButtonElement>('tutor');
+const hint = byId('hint');
 
-let state: State = { messages: [], attachments: [], busy: false };
+let state: State = { messages: [], attachments: [], busy: false, mode: 'discuss' };
 /** Parts of the reply being streamed, kept so a delta redraws one element, not the list. */
 let liveBody: HTMLElement | null = null;
 let liveTools: HTMLElement | null = null;
@@ -77,6 +94,7 @@ function renderAll(): void {
     empty.append(
       el('p', undefined, 'Select code in the editor and choose “Discuss Selection with Claude”, or pick a finding in the Cantina Lens panel.'),
       el('p', undefined, 'The selection, and any Cantina findings that touch it, come along as context.'),
+      el('p', undefined, 'To learn a piece of code instead of asking about it, choose “Teach Me This Code” or switch on Tutor above: Claude then asks you questions until you can explain the code yourself.'),
     );
     nodes.push(empty);
   }
@@ -108,8 +126,13 @@ function renderAll(): void {
   chipBar.hidden = state.attachments.length === 0;
   sendButton.textContent = state.busy ? 'Stop' : 'Send';
   sendButton.classList.toggle('stop', state.busy);
+  const tutoring = state.mode === 'tutor';
+  tutorButton.textContent = tutoring ? 'Tutor: on' : 'Tutor';
+  tutorButton.setAttribute('aria-pressed', String(tutoring));
+  input.placeholder = MODE_TEXT[state.mode].placeholder;
+  hint.textContent = MODE_TEXT[state.mode].hint;
   if (stick) list.scrollTop = list.scrollHeight;
-  host.postMessage({ type: 'rendered', count: list.querySelectorAll('.msg').length });
+  host.postMessage({ type: 'rendered', count: list.querySelectorAll('.msg').length, mode: state.mode });
 }
 
 function drawLive(): void {
@@ -127,7 +150,7 @@ window.addEventListener('message', (event: MessageEvent<Incoming>) => {
   const last = state.messages[state.messages.length - 1];
   switch (message.type) {
     case 'state':
-      state = { messages: message.messages, attachments: message.attachments, busy: message.busy };
+      state = { messages: message.messages, attachments: message.attachments, busy: message.busy, mode: message.mode };
       renderAll();
       break;
     case 'delta':
@@ -160,6 +183,9 @@ function submit(): void {
 
 sendButton.addEventListener('click', submit);
 newButton.addEventListener('click', () => host.postMessage({ type: 'new' }));
+tutorButton.addEventListener('click', () =>
+  host.postMessage({ type: 'mode', mode: state.mode === 'tutor' ? 'discuss' : 'tutor' }),
+);
 input.addEventListener('keydown', (event) => {
   if (event.key !== 'Enter' || event.shiftKey || event.isComposing) return;
   event.preventDefault();

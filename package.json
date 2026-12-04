@@ -2,10 +2,14 @@
   "name": "cantina-lens",
   "displayName": "Cantina Lens",
   "description": "See Cantina findings on the code they affect, and discuss selected code with Claude in a side chat.",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "publisher": "local-dev",
   "private": true,
   "license": "UNLICENSED",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Allarious/cantina-lens.git"
+  },
   "type": "module",
   "engines": {
     "vscode": "^1.95.0"
@@ -31,7 +35,7 @@
     "test:integration": "node esbuild.mjs && node test/integration/launch.mjs",
     "check": "npm run typecheck && npm test && npm run build",
     "vscode:prepublish": "node esbuild.mjs",
-    "package": "vsce package --no-dependencies --allow-missing-repository --skip-license"
+    "package": "vsce package --no-dependencies --skip-license --out cantina-lens.vsix"
   },
   "devDependencies": {
     "@types/node": "^24.0.0",
@@ -115,6 +119,12 @@
         "title": "Discuss Selection with Claude",
         "category": "Cantina Lens",
         "icon": "$(comment-discussion)"
+      },
+      {
+        "command": "cantinaLens.teachSelection",
+        "title": "Teach Me This Code (Socratic Tutor)",
+        "category": "Cantina Lens",
+        "icon": "$(mortar-board)"
       },
       {
         "command": "cantinaLens.discussFinding",
@@ -204,6 +214,10 @@
         {
           "command": "cantinaLens.discussSelection",
           "group": "navigation@90"
+        },
+        {
+          "command": "cantinaLens.teachSelection",
+          "group": "navigation@91"
         }
       ],
       "commandPalette": [

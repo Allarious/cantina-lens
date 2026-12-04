@@ -4,7 +4,7 @@
 import * as vscode from 'vscode';
 import { ChatPanel } from './claude/chatPanel.ts';
 import type { ChatSettings } from './claude/chatPanel.ts';
-import type { Attachment } from './claude/prompt.ts';
+import type { Attachment, ChatMode } from './claude/prompt.ts';
 import { Highlights } from './findings/highlights.ts';
 import { importFromBrowser } from './findings/importer.ts';
 import type { ImportUi } from './findings/importer.ts';
@@ -214,10 +214,17 @@ export async function activate(context: vscode.ExtensionContext): Promise<Cantin
     editor.revealRange(located.range, vscode.TextEditorRevealType.InCenterIfOutsideViewport);
   };
 
-  const discussSelection = (): void => {
+  /**
+   * Opens the side chat with the selection attached. `tutor` also switches the chat to tutor
+   * mode; without it the chat stays in the mode it is in, so more code can be added to a
+   * tutoring session with the ordinary command.
+   */
+  const discussSelection = (mode?: ChatMode): void => {
     const editor = vscode.window.activeTextEditor;
     if (!editor) {
-      void vscode.window.showInformationMessage('Cantina Lens: open a file and select the code to discuss.');
+      void vscode.window.showInformationMessage(
+        `Cantina Lens: open a file and select the code to ${mode === 'tutor' ? 'learn' : 'discuss'}.`,
+      );
       return;
     }
     const { document, selection } = editor;
@@ -238,7 +245,9 @@ export async function activate(context: vscode.ExtensionContext): Promise<Cantin
     for (const item of highlights.locatedIn(document)) {
       if (item.range.intersection(range)) attachments.push({ kind: 'finding', finding: item.finding });
     }
-    openChat().attach(attachments);
+    const chat = openChat();
+    if (mode) chat.setMode(mode);
+    chat.attach(attachments);
   };
 
   const connect = async (): Promise<void> => {
@@ -397,7 +406,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<Cantin
     const node = finding && tree.nodeFor(finding.id);
     if (node) await view.reveal(node, { select: true, focus: true, expand: true });
   });
-  register('cantinaLens.discussSelection', discussSelection);
+  register('cantinaLens.discussSelection', () => discussSelection());
+  register('cantinaLens.teachSelection', () => discussSelection('tutor'));
   register('cantinaLens.discussFinding', (arg: unknown) => {
     const finding = findingOf(arg);
     if (finding) openChat().attach([{ kind: 'finding', finding }]);

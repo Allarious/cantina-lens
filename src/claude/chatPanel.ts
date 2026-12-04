@@ -1,8 +1,8 @@
 // The side chat: a panel that opens beside the code and talks to the Claude CLI.
 
 import * as vscode from 'vscode';
-import { DEFAULT_QUESTION, SYSTEM_PROMPT, attachmentKey, attachmentLabel, buildPrompt } from './prompt.ts';
-import type { Attachment } from './prompt.ts';
+import { attachmentKey, attachmentLabel, buildPrompt, defaultQuestion, systemPrompt } from './prompt.ts';
+import type { Attachment, ChatMode } from './prompt.ts';
 import { runClaude } from './runner.ts';
 import type { RunHandle } from './runner.ts';
 import type { ChatEvent } from './stream.ts';
@@ -47,9 +47,12 @@ export class ChatPanel {
   readonly ready: Promise<void>;
   /** How many messages the webview last reported having drawn. */
   rendered = 0;
+  /** The mode the webview last reported showing. */
+  renderedMode: ChatMode | undefined;
 
   private readonly panel: vscode.WebviewPanel;
   private attachments: Attachment[] = [];
+  private chatMode: ChatMode = 'discuss';
   private sessionId: string | undefined;
   private run: RunHandle | undefined;
   private idle: Array<() => void> = [];
@@ -69,7 +72,7 @@ export class ChatPanel {
 
     let markReady: () => void = () => {};
     this.ready = new Promise((resolve) => (markReady = resolve));
-    this.panel.webview.onDidReceiveMessage((message: { type?: string; text?: string; index?: number; count?: number }) => {
+    this.panel.webview.onDidReceiveMessage((message: { type?: string; text?: string; index?: number; count?: number; mode?: string }) => {
       switch (message.type) {
         case 'ready':
           this.sync();
@@ -77,6 +80,10 @@ export class ChatPanel {
           break;
         case 'rendered':
           this.rendered = message.count ?? 0;
+          this.renderedMode = message.mode === 'tutor' ? 'tutor' : 'discuss';
+          break;
+        case 'mode':
+          this.setMode(message.mode === 'tutor' ? 'tutor' : 'discuss');
           break;
         case 'send':
           void this.send(message.text ?? '');
@@ -109,6 +116,20 @@ export class ChatPanel {
     return this.run !== undefined;
   }
 
+  get mode(): ChatMode {
+    return this.chatMode;
+  }
+
+  /**
+   * Switches between answering and tutoring. It applies from the next message on and the
+   * conversation carries over, so the tutor knows what was already discussed.
+   */
+  setMode(mode: ChatMode): void {
+    if (this.chatMode === mode) return;
+    this.chatMode = mode;
+    this.sync();
+  }
+
   /** Adds context to the next message and puts the cursor in the input box. */
   attach(items: readonly Attachment[]): void {
     const have = new Set(this.attachments.map(attachmentKey));
@@ -138,7 +159,8 @@ export class ChatPanel {
     const attachments = this.attachments;
     if (!text.trim() && attachments.length === 0) return;
     this.attachments = [];
-    const question = text.trim() || DEFAULT_QUESTION;
+    const mode = this.chatMode;
+    const question = text.trim() || defaultQuestion(mode);
     this.messages.push({ role: 'user', text: question, chips: attachments.map(attachmentLabel) });
     const reply: ChatMessage = { role: 'assistant', text: '', tools: [], pending: true };
     this.messages.push(reply);
@@ -155,10 +177,10 @@ export class ChatPanel {
       {
         claudePath,
         cwd,
-        prompt: buildPrompt(question, attachments),
+        prompt: buildPrompt(question, attachments, mode),
         resume: this.sessionId,
         model: model || undefined,
-        appendSystemPrompt: SYSTEM_PROMPT,
+        appendSystemPrompt: systemPrompt(mode),
       },
       (event) => this.onEvent(reply, event),
     );
@@ -209,6 +231,7 @@ export class ChatPanel {
       messages: this.messages,
       attachments: this.attachments.map(attachmentLabel),
       busy: this.busy,
+      mode: this.chatMode,
     });
   }
 }
@@ -231,7 +254,10 @@ function html(webview: vscode.Webview, extensionUri: vscode.Uri): string {
 <body>
   <header>
     <span class="title">Side chat</span>
-    <button id="new" class="quiet" title="Start a new conversation">New chat</button>
+    <span class="actions">
+      <button id="tutor" class="quiet toggle" aria-pressed="false" title="Tutor mode: Claude teaches the attached code by asking you questions, one at a time">Tutor</button>
+      <button id="new" class="quiet" title="Start a new conversation">New chat</button>
+    </span>
   </header>
   <main id="messages" aria-live="polite"></main>
   <footer>
@@ -240,7 +266,7 @@ function html(webview: vscode.Webview, extensionUri: vscode.Uri): string {
       <textarea id="input" rows="3" placeholder="Ask about the attached code or finding…"></textarea>
       <button id="send">Send</button>
     </div>
-    <div class="hint">Enter to send · Shift+Enter for a new line · Claude can read this repository but not change it</div>
+    <div id="hint" class="hint"></div>
   </footer>
   <script nonce="${nonce}" src="${script}"></script>
 </body>
