@@ -2,7 +2,7 @@
   "name": "cantina-lens",
   "displayName": "Cantina Lens",
   "description": "See Cantina findings on the code they affect, and discuss selected code with Claude in a side chat.",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "publisher": "local-dev",
   "private": true,
   "license": "UNLICENSED",

@@ -101,7 +101,11 @@ test('runs a turn end to end against a stand-in CLI', async () => {
   assert.deepEqual(events[0], { type: 'init', sessionId: 'sess-9', model: 'fake-model' });
   assert.deepEqual(events.filter((e) => e.type === 'tool'), [{ type: 'tool', name: 'Read', detail: 'src/Vault.sol' }]);
   const text = events.flatMap((e) => (e.type === 'text' ? e.text : [])).join('');
-  assert.equal(text, 'Let me read the file.\n\nYou asked: **Is this safe?**\n\n```solidity\nbalances[msg.sender] -= amount;\n```');
+  assert.equal(
+    text,
+    'Let me read the file.\n\nYou asked: **Is this safe?**\n\n```solidity\nbalances[msg.sender] -= amount;\n```\n\n' +
+      'The call is at `src/Vault.sol:20`, before [the balance update](src/Vault.sol#L22).',
+  );
   const done = events.at(-1)!;
   assert.ok(done.type === 'done' && !done.isError && done.sessionId === 'sess-9');
   assert.equal(events.filter((e) => e.type === 'done').length, 1);

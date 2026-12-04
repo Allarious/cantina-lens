@@ -270,6 +270,28 @@ button.quiet {
   font-size: 0.9em;
 }
 
+/* A reference to code that opens the file when clicked. */
+a.ref {
+  color: var(--vscode-textLink-foreground);
+  text-decoration: none;
+  cursor: pointer;
+}
+
+a.ref:hover,
+a.ref:focus-visible {
+  color: var(--vscode-textLink-activeForeground, var(--vscode-textLink-foreground));
+  text-decoration: underline;
+}
+
+a.ref code {
+  color: inherit;
+}
+
+.chip a.ref,
+.tool a.ref {
+  color: inherit;
+}
+
 /* A switch that is on looks like the primary button. */
 button.toggle[aria-pressed='true'] {
   color: var(--vscode-button-foreground);

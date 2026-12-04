@@ -1,6 +1,13 @@
 // A small Markdown renderer for chat replies. It produces inert HTML: every piece of input is
-// escaped, links are shown as text and images are not loaded, so a reply cannot make the
-// webview fetch anything.
+// escaped, web links are shown as text and images are not loaded, so a reply cannot make the
+// webview fetch anything or go anywhere.
+//
+// The one thing that is clickable is a reference to code (src/Vault.sol:20). It becomes an
+// <a class="ref"> with no href: the chat's own script reports a click to the extension, which
+// opens the file only if it is inside the workspace.
+
+import { REFERENCE_IN_TEXT, parseReference, referenceLabel } from './reference.ts';
+import type { CodeReference } from './reference.ts';
 
 export function escapeHtml(text: string): string {
   return text
@@ -11,20 +18,68 @@ export function escapeHtml(text: string): string {
     .replace(/'/g, '&#39;');
 }
 
+/** A link to code. `label` is HTML that is already escaped. */
+export function referenceLink(ref: CodeReference, label: string): string {
+  const lines =
+    (ref.startLine ? ` data-start="${ref.startLine}"` : '') + (ref.endLine ? ` data-end="${ref.endLine}"` : '');
+  const path = escapeHtml(ref.path);
+  const title = escapeHtml(`Open ${referenceLabel(ref)}`);
+  return `<a class="ref" role="link" tabindex="0" data-path="${path}"${lines} title="${title}">${label}</a>`;
+}
+
+function emphasis(text: string): string {
+  return escapeHtml(text)
+    .replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>')
+    .replace(/(^|[^*\w])\*([^*\s][^*\n]*?)\*(?![*\w])/g, '$1<em>$2</em>');
+}
+
+/** Running text. References to code written out in it, like src/Vault.sol:20, become links. */
+function plain(text: string): string {
+  // The characters a reference is made of are not changed by escaping, so it can be found afterwards.
+  return emphasis(text).replace(REFERENCE_IN_TEXT, (found) => {
+    const ref = parseReference(found);
+    return ref ? referenceLink(ref, found) : found;
+  });
+}
+
+/** A code span. One that is nothing but a reference, like `src/Vault.sol:20`, is a link. */
+function codeSpan(inner: string, linked: boolean): string {
+  const code = `<code>${escapeHtml(inner)}</code>`;
+  const ref = linked ? parseReference(inner.trim()) : undefined;
+  return ref ? referenceLink(ref, code) : code;
+}
+
+const CODE_SPAN = /(`[^`\n]+`)/g;
+// A code span, or a Markdown link or image. The label of a link may hold code spans.
+const TOKEN = /(`[^`\n]+`)|(!?)\[((?:`[^`\n]*`|[^\]\n`])+)\]\(([^)\s]+)\)/g;
+
+/** The text of a link: code and emphasis, and no links of its own. */
+function linkLabel(text: string): string {
+  return text
+    .split(CODE_SPAN)
+    .map((part, index) => (index % 2 === 1 ? codeSpan(part.slice(1, -1), false) : emphasis(part)))
+    .join('');
+}
+
 function inline(text: string): string {
   let out = '';
-  // Code spans first, so nothing inside them is treated as emphasis.
-  for (const part of text.split(/(`[^`\n]+`)/g)) {
-    if (part.length > 2 && part.startsWith('`') && part.endsWith('`')) {
-      out += `<code>${escapeHtml(part.slice(1, -1))}</code>`;
+  let last = 0;
+  // Code spans are taken as they come, so nothing inside them is treated as a link or emphasis.
+  for (const match of text.matchAll(TOKEN)) {
+    out += plain(text.slice(last, match.index));
+    last = match.index + match[0].length;
+    if (match[1]) {
+      out += codeSpan(match[1].slice(1, -1), true);
       continue;
     }
-    out += escapeHtml(part)
-      .replace(/!?\[([^\]\n]+)\]\(([^)\s]+)\)/g, '$1 <span class="url">($2)</span>')
-      .replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>')
-      .replace(/(^|[^*\w])\*([^*\s][^*\n]*?)\*(?![*\w])/g, '$1<em>$2</em>');
+    const label = linkLabel(match[3] ?? '');
+    const target = match[4] ?? '';
+    // A link whose target is a file in the repository jumps to the code. Any other target
+    // (a web address, an image) stays text.
+    const ref = match[2] ? undefined : parseReference(target, true);
+    out += ref ? referenceLink(ref, label) : `${label} <span class="url">(${escapeHtml(target)})</span>`;
   }
-  return out;
+  return out + plain(text.slice(last));
 }
 
 const FENCE = /^\s*```\s*([\w+#.-]*)\s*$/;

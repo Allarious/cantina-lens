@@ -1,7 +1,8 @@
 // Runs inside the side chat's webview. It draws the state the extension sends and reports
 // what the user does; the conversation itself lives in the extension (chatPanel.ts).
 
-import { renderMarkdown } from '../shared/markdown.ts';
+import { referenceLink, renderMarkdown } from '../shared/markdown.ts';
+import { parseReference } from '../shared/reference.ts';
 
 interface Message {
   role: 'user' | 'assistant';
@@ -66,10 +67,30 @@ function el(tag: string, className?: string, text?: string): HTMLElement {
   return node;
 }
 
+/** `text` as a link to the code it names, when it names code; plain text otherwise. */
+function linked(text: string, lenient = false): HTMLElement {
+  const span = el('span', undefined, text);
+  const ref = parseReference(text, lenient);
+  // referenceLink builds the element from escaped text: nothing in `text` reaches the page as HTML.
+  if (ref) span.innerHTML = referenceLink(ref, span.innerHTML);
+  return span;
+}
+
+/** A tool call, such as "Read src/Vault.sol". The file that was read can be opened. */
+function toolLine(label: string): HTMLElement {
+  const line = el('div', 'tool');
+  const read = /^(Read )(\S+)$/.exec(label);
+  if (read) line.append(read[1] ?? '', linked(read[2] ?? '', true));
+  else line.textContent = label;
+  return line;
+}
+
 function chipRow(labels: string[], removable: boolean): HTMLElement {
   const row = el('div', 'chips');
   labels.forEach((label, index) => {
-    const chip = el('span', 'chip', label);
+    // A chip for attached code, like src/Vault.sol:20-21, jumps back to that code.
+    const chip = el('span', 'chip');
+    chip.append(linked(label));
     if (removable) {
       const remove = el('button', 'remove', '×');
       remove.title = 'Remove';
@@ -105,7 +126,7 @@ function renderAll(): void {
       wrap.append(el('div', 'body', message.text));
     } else {
       const tools = el('div', 'tools');
-      for (const tool of message.tools ?? []) tools.append(el('div', 'tool', tool));
+      for (const tool of message.tools ?? []) tools.append(toolLine(tool));
       const body = el('div', 'body markdown');
       // renderMarkdown escapes its input; nothing in a reply reaches the page as live HTML.
       body.innerHTML = renderMarkdown(message.text);
@@ -132,7 +153,12 @@ function renderAll(): void {
   input.placeholder = MODE_TEXT[state.mode].placeholder;
   hint.textContent = MODE_TEXT[state.mode].hint;
   if (stick) list.scrollTop = list.scrollHeight;
-  host.postMessage({ type: 'rendered', count: list.querySelectorAll('.msg').length, mode: state.mode });
+  host.postMessage({
+    type: 'rendered',
+    count: list.querySelectorAll('.msg').length,
+    mode: state.mode,
+    links: list.querySelectorAll('a.ref').length,
+  });
 }
 
 function drawLive(): void {
@@ -162,7 +188,7 @@ window.addEventListener('message', (event: MessageEvent<Incoming>) => {
     case 'tool':
       if (!last || last.role !== 'assistant') break;
       (last.tools ??= []).push(message.label);
-      liveTools?.append(el('div', 'tool', message.label));
+      liveTools?.append(toolLine(message.label));
       if (livePending && !last.text) livePending.textContent = 'Reading the code…';
       break;
     case 'focus':
@@ -180,6 +206,22 @@ function submit(): void {
   host.postMessage({ type: 'send', text: input.value });
   input.value = '';
 }
+
+/** A click on a reference to code asks the extension to open it. The webview itself goes nowhere. */
+function openReference(event: Event): void {
+  const link = (event.target as HTMLElement | null)?.closest<HTMLElement>('a.ref');
+  if (!link?.dataset.path) return;
+  if (event instanceof KeyboardEvent && event.key !== 'Enter' && event.key !== ' ') return;
+  event.preventDefault();
+  host.postMessage({
+    type: 'open',
+    path: link.dataset.path,
+    startLine: Number(link.dataset.start) || undefined,
+    endLine: Number(link.dataset.end) || undefined,
+  });
+}
+document.addEventListener('click', openReference);
+document.addEventListener('keydown', openReference);
 
 sendButton.addEventListener('click', submit);
 newButton.addEventListener('click', () => host.postMessage({ type: 'new' }));

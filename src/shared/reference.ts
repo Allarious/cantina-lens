@@ -1,0 +1,58 @@
+// Recognises references to code in chat text, such as src/Vault.sol:18-23, Vault.sol#L20 or
+// ./lib/math.rs:7:3, so the chat can turn them into links that open the file.
+
+export interface CodeReference {
+  /** As written, without a leading "./". May be absolute: the extension decides what it may open. */
+  path: string;
+  /** One-based. Absent when the reference names only a file. */
+  startLine?: number;
+  endLine?: number;
+}
+
+// A path: optional "/" or "./", folders, then a file name with an extension.
+const PATH = String.raw`(?:\/|\.{1,2}\/)?(?:[\w.@+~-]+\/)*[\w.@+~-]*[\w@+~-]\.[A-Za-z][A-Za-z0-9]{0,9}`;
+// A line or a range of lines: ":20", ":18-23", ":20:5" (line and column), "#L20", "#L18-L23".
+const LINE = String.raw`(?::L?(\d+)(?:[-–]L?(\d+))?(?::\d+)?|#L(\d+)(?:-L?(\d+))?)`;
+
+const WHOLE = new RegExp(`^(${PATH})${LINE}?$`);
+/** The target of a Markdown link names a file on purpose, so it need not have an extension. */
+const WHOLE_LENIENT = new RegExp(String.raw`^((?:\/|\.{1,2}\/)?[\w.@+~/-]*[\w@+~-])${LINE}?$`);
+/** A reference inside running text. It may not start or end in the middle of a word, a path or a URL. */
+export const REFERENCE_IN_TEXT = new RegExp(String.raw`(?<![\w/.:@#-])${PATH}(?:${LINE}(?!\w)|(?![\w/]))`, 'g');
+
+/** File types that are linked even as a bare name with no folder and no line, like "Vault.sol". */
+const SOURCE_EXTENSIONS = new Set(
+  (
+    'sol vy yul huff fe rs go ts tsx js jsx mjs cjs py move cairo nr circom c h cc cpp hpp java kt swift rb php cs sh ' +
+    'json toml yaml yml md txt lock sql proto html css'
+  ).split(' '),
+);
+
+/**
+ * The reference that `text` is, as a whole, or undefined when it is something else.
+ * "msg.sender" and "e.g." are not references: a name with no folder and no line number
+ * counts only when it ends in a source file extension.
+ */
+export function parseReference(text: string, lenient = false): CodeReference | undefined {
+  const match = (lenient ? WHOLE_LENIENT : WHOLE).exec(text);
+  if (!match) return undefined;
+  const path = (match[1] ?? '').replace(/^\.\//, '');
+  if (!/[A-Za-z]/.test(path)) return undefined;
+  // Nothing in the repository is reached by climbing out of it.
+  if (path.split('/').includes('..')) return undefined;
+  const start = Number(match[2] ?? match[4] ?? 0);
+  const end = Number(match[3] ?? match[5] ?? 0);
+  if (!start) {
+    const extension = /\.([A-Za-z0-9]+)$/.exec(path)?.[1]?.toLowerCase() ?? '';
+    const plausible = lenient || path.includes('/') || SOURCE_EXTENSIONS.has(extension);
+    return plausible ? { path } : undefined;
+  }
+  return { path, startLine: start, endLine: end >= start ? end : start };
+}
+
+/** "src/Vault.sol", "src/Vault.sol:20" or "src/Vault.sol:18-23". */
+export function referenceLabel(ref: CodeReference): string {
+  if (!ref.startLine) return ref.path;
+  const lines = ref.endLine && ref.endLine !== ref.startLine ? `${ref.startLine}-${ref.endLine}` : `${ref.startLine}`;
+  return `${ref.path}:${lines}`;
+}

@@ -6,6 +6,7 @@ import type { Attachment, ChatMode } from './prompt.ts';
 import { runClaude } from './runner.ts';
 import type { RunHandle } from './runner.ts';
 import type { ChatEvent } from './stream.ts';
+import type { CodeReference } from '../shared/reference.ts';
 
 export interface ChatMessage {
   role: 'user' | 'assistant';
@@ -27,18 +28,21 @@ export interface ChatSettings {
   cwd: string | undefined;
 }
 
+/** Opens a reference to code that was clicked in the chat. `chatColumn` is where the chat sits. */
+export type OpenReference = (ref: CodeReference, chatColumn: vscode.ViewColumn | undefined) => Promise<boolean>;
+
 const SIGN_IN_HINT =
   'The Claude CLI is not signed in. Open a terminal, run "claude", sign in with /login, then send this again.';
 
 export class ChatPanel {
   static current: ChatPanel | undefined;
 
-  static show(context: vscode.ExtensionContext, settings: () => ChatSettings): ChatPanel {
+  static show(context: vscode.ExtensionContext, settings: () => ChatSettings, open: OpenReference): ChatPanel {
     if (ChatPanel.current) {
       ChatPanel.current.panel.reveal(ChatPanel.current.panel.viewColumn, false);
       return ChatPanel.current;
     }
-    ChatPanel.current = new ChatPanel(context, settings);
+    ChatPanel.current = new ChatPanel(context, settings, open);
     return ChatPanel.current;
   }
 
@@ -49,6 +53,8 @@ export class ChatPanel {
   rendered = 0;
   /** The mode the webview last reported showing. */
   renderedMode: ChatMode | undefined;
+  /** How many links to code the webview last reported having drawn. */
+  renderedLinks = 0;
 
   private readonly panel: vscode.WebviewPanel;
   private attachments: Attachment[] = [];
@@ -57,9 +63,11 @@ export class ChatPanel {
   private run: RunHandle | undefined;
   private idle: Array<() => void> = [];
   private readonly settings: () => ChatSettings;
+  private readonly open: OpenReference;
 
-  private constructor(context: vscode.ExtensionContext, settings: () => ChatSettings) {
+  private constructor(context: vscode.ExtensionContext, settings: () => ChatSettings, open: OpenReference) {
     this.settings = settings;
+    this.open = open;
     const roots = ['dist', 'media'].map((dir) => vscode.Uri.joinPath(context.extensionUri, dir));
     this.panel = vscode.window.createWebviewPanel(
       'cantinaLens.chat',
@@ -72,7 +80,7 @@ export class ChatPanel {
 
     let markReady: () => void = () => {};
     this.ready = new Promise((resolve) => (markReady = resolve));
-    this.panel.webview.onDidReceiveMessage((message: { type?: string; text?: string; index?: number; count?: number; mode?: string }) => {
+    this.panel.webview.onDidReceiveMessage((message: WebviewMessage) => {
       switch (message.type) {
         case 'ready':
           this.sync();
@@ -81,6 +89,18 @@ export class ChatPanel {
         case 'rendered':
           this.rendered = message.count ?? 0;
           this.renderedMode = message.mode === 'tutor' ? 'tutor' : 'discuss';
+          this.renderedLinks = message.links ?? 0;
+          break;
+        case 'open':
+          // What arrives is text from a reply. Only its shape is trusted here; whether the
+          // file may be opened is decided where it is resolved against the workspace.
+          if (typeof message.path === 'string' && message.path.length < 1000) {
+            void this.openReference({
+              path: message.path,
+              startLine: lineNumber(message.startLine),
+              endLine: lineNumber(message.endLine),
+            });
+          }
           break;
         case 'mode':
           this.setMode(message.mode === 'tutor' ? 'tutor' : 'discuss');
@@ -114,6 +134,11 @@ export class ChatPanel {
 
   get busy(): boolean {
     return this.run !== undefined;
+  }
+
+  /** Opens code that a reply points at, in the editor next to the chat. */
+  openReference(ref: CodeReference): Promise<boolean> {
+    return this.open(ref, this.panel.viewColumn);
   }
 
   get mode(): ChatMode {
@@ -234,6 +259,22 @@ export class ChatPanel {
       mode: this.chatMode,
     });
   }
+}
+
+interface WebviewMessage {
+  type?: string;
+  text?: string;
+  index?: number;
+  count?: number;
+  mode?: string;
+  links?: number;
+  path?: unknown;
+  startLine?: unknown;
+  endLine?: unknown;
+}
+
+function lineNumber(value: unknown): number | undefined {
+  return typeof value === 'number' && Number.isInteger(value) && value > 0 ? value : undefined;
 }
 
 function html(webview: vscode.Webview, extensionUri: vscode.Uri): string {

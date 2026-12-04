@@ -145,8 +145,36 @@ async function main(step) {
     assert.equal(call.prompt, 'And the fix?');
   });
 
-  await step('the webview has drawn all four messages', async () => {
+  await step('the webview has drawn all four messages, with their links to code', async () => {
     await until(() => chat.rendered === 4, `4 drawn messages (got ${chat.rendered})`);
+    // The attached selection (1), and per reply the file that was read (1) and the two places it points at (2).
+    await until(() => chat.renderedLinks === 7, `7 links to code (got ${chat.renderedLinks})`);
+  });
+
+  await step('a link to code opens the file at those lines, next to the chat', async () => {
+    const chatColumn = vscode.window.tabGroups.all.find((group) => group.tabs.some((tab) => tab.label.startsWith('Side Chat')))?.viewColumn;
+    assert.ok(chatColumn, 'the chat has a column');
+    const selected = () => {
+      const active = vscode.window.activeTextEditor;
+      return [path.basename(active.document.uri.path), active.selection.start.line, active.selection.end.line];
+    };
+
+    assert.equal(await chat.openReference({ path: 'src/Oracle.sol', startLine: 9, endLine: 12 }), true);
+    assert.deepEqual(selected(), ['Oracle.sol', 8, 11]);
+    assert.notEqual(vscode.window.activeTextEditor.viewColumn, chatColumn);
+    // A bare file name, as replies often give it.
+    assert.equal(await chat.openReference({ path: 'Vault.sol', startLine: 20 }), true);
+    assert.deepEqual(selected(), ['Vault.sol', 19, 19]);
+    // The full path Claude read, and a line past the end of the file.
+    assert.equal(await chat.openReference({ path: path.join(workspace, 'src/Vault.sol'), startLine: 5000 }), true);
+    const last = vscode.window.activeTextEditor.document.lineCount - 1;
+    assert.deepEqual(selected(), ['Vault.sol', last, last]);
+    // Nothing outside the workspace is opened, whatever a reply says.
+    assert.equal(await chat.openReference({ path: '/etc/hosts', startLine: 1 }), false);
+    assert.equal(await chat.openReference({ path: '../../../etc/hosts' }), false);
+    assert.equal(await chat.openReference({ path: path.join(workspace, '..', 'results.json') }), false);
+    assert.equal(selected()[0], 'Vault.sol');
+    assert.ok(vscode.window.tabGroups.all.some((group) => group.viewColumn === chatColumn && group.tabs.some((tab) => tab.label.startsWith('Side Chat'))), 'the chat is still open');
   });
 
   await step('a finding can be sent to the chat, and New chat clears it', async () => {

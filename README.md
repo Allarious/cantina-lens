@@ -13,6 +13,9 @@ with Claude about the code you select.
 - **Side chat.** Select code, then right-click → "Discuss Selection with Claude" (`⌥⌘L`). A chat
   opens beside the editor with the selection attached, together with any findings that touch
   those lines. Findings can also be sent to the chat from the panel or from a highlight's hover.
+- **Links to code.** When a reply points at code (`src/Vault.sol:18-23`), click the reference
+  to open the file with those lines selected. The chips for attached code and the "Read …" lines
+  under a reply open their files too.
 - **Tutor mode.** Select code, then right-click → "Teach Me This Code (Socratic Tutor)". Instead
   of explaining the code, Claude teaches it by asking you questions. See [Tutor mode](#tutor-mode).
 
@@ -72,6 +75,10 @@ way you signed it in. Nothing else talks to Anthropic. Each chat is started with
 - `--setting-sources user` and `--strict-mcp-config`: settings, hooks and MCP servers inside the
   repository under review are not loaded.
 
+A reply is drawn as inert text: web links and images in it are not loaded or followed. The
+one thing that can be clicked is a reference to a file, and it only ever opens a file that is
+inside the folder you have open.
+
 If the chat says "Not logged in", run `claude` in a terminal and sign in with `/login`.
 
 ## Tutor mode
@@ -127,4 +134,5 @@ The integration run opens a VS Code window for a few seconds. It uses a throwawa
 stand-in for the Claude CLI, so it needs no account.
 
 Layout: `src/findings` (parsing, locating, panel, highlights), `src/claude` (CLI runner, prompt,
-chat panel), `src/webview` (the chat's UI), `test/fixtures/workspace` (the sample).
+chat panel), `src/webview` (the chat's UI), `src/shared` (Markdown and code references, used by
+both sides), `test/fixtures/workspace` (the sample).

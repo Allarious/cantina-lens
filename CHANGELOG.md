@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.2 (2026-12-04)
+
+- Links to code in the side chat: a reference such as `src/Vault.sol:18-23` in a reply opens
+  the file with those lines selected. It works however Claude writes it (as text, in backticks,
+  or as a Markdown link), and a link whose text repeats its target is shown once.
+- The chips for attached code and the "Read …" lines under a reply open their files too.
+
 ## 0.1.1 (2026-12-04)
 
 - Tutor mode: "Teach Me This Code (Socratic Tutor)" on the selection, and a Tutor switch in the

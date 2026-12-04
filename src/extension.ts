@@ -1,6 +1,7 @@
 // Entry point: loads findings, shows them in the side panel and on the code, and opens the
 // side chat with the current selection.
 
+import * as path from 'node:path';
 import * as vscode from 'vscode';
 import { ChatPanel } from './claude/chatPanel.ts';
 import type { ChatSettings } from './claude/chatPanel.ts';
@@ -15,6 +16,7 @@ import { FindingsStore } from './findings/store.ts';
 import { FindingsTree } from './findings/tree.ts';
 import type { Node } from './findings/tree.ts';
 import type { Finding } from './findings/types.ts';
+import type { CodeReference } from './shared/reference.ts';
 
 const DEFAULT_BASE_URL = 'https://cantina.xyz';
 
@@ -50,7 +52,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<Cantin
     model: setting('claudeModel'),
     cwd: folder()?.uri.fsPath,
   });
-  const openChat = (): ChatPanel => ChatPanel.show(context, chatSettings);
+  const openChat = (): ChatPanel => ChatPanel.show(context, chatSettings, openReference);
   const baseUrl = (): string => (setting('apiBaseUrl') || DEFAULT_BASE_URL).replace(/\/+$/, '');
 
   /** The Cantina repository the loaded findings belong to, when known. Used for links to the web app. */
@@ -194,6 +196,44 @@ export async function activate(context: vscode.ExtensionContext): Promise<Cantin
     }
     return undefined;
   };
+
+  /**
+   * Opens code that a chat reply points at and selects the lines. The path is text Claude
+   * wrote, possibly steered by the code under review, so it is only ever resolved to a file
+   * inside the workspace. Returns whether a file was opened.
+   */
+  async function openReference(ref: CodeReference, chatColumn: vscode.ViewColumn | undefined): Promise<boolean> {
+    let uri: vscode.Uri | undefined;
+    if (path.isAbsolute(ref.path)) {
+      // Claude sometimes cites the full path it read. Inside a workspace folder that is fine.
+      for (const root of vscode.workspace.workspaceFolders ?? []) {
+        const relative = path.relative(root.uri.fsPath, ref.path);
+        if (!relative || relative.startsWith('..') || path.isAbsolute(relative)) continue;
+        const inside = vscode.Uri.joinPath(root.uri, relative.split(path.sep).join('/'));
+        if (await exists(inside)) uri = inside;
+      }
+    }
+    uri ??= await resolveFile(ref.path);
+    if (!uri) {
+      void vscode.window.showWarningMessage(`Cantina Lens: ${ref.path} is not in this workspace.`);
+      return false;
+    }
+    const document = await vscode.workspace.openTextDocument(uri);
+    // Next to the chat, not on top of it.
+    const other = vscode.window.visibleTextEditors.find((e) => e.viewColumn !== undefined && e.viewColumn !== chatColumn);
+    const viewColumn =
+      other?.viewColumn ?? (chatColumn === vscode.ViewColumn.One ? vscode.ViewColumn.Two : vscode.ViewColumn.One);
+    const editor = await vscode.window.showTextDocument(document, { viewColumn, preview: true });
+    if (ref.startLine) {
+      const last = document.lineCount - 1;
+      const start = Math.min(ref.startLine - 1, last);
+      const end = Math.min(Math.max((ref.endLine ?? ref.startLine) - 1, start), last);
+      const range = new vscode.Range(start, 0, end, document.lineAt(end).text.length);
+      editor.selection = new vscode.Selection(range.start, range.end);
+      editor.revealRange(range, vscode.TextEditorRevealType.InCenterIfOutsideViewport);
+    }
+    return true;
+  }
 
   const openLocation = async (arg: unknown, index = 0): Promise<void> => {
     const finding = findingOf(arg);
