@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.3 (2026-12-04)
+
+- Links to code are short: `BridgeHookDecoder.sol:177` in place of the whole path, which is
+  in the link's tooltip. Folders are shown only to tell apart two files with the same name.
+  The same goes for the chips for attached code and the "Read …" lines.
+
 ## 0.1.2 (2026-12-04)
 
 - Links to code in the side chat: a reference such as `src/Vault.sol:18-23` in a reply opens

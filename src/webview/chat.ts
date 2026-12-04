@@ -1,8 +1,8 @@
 // Runs inside the side chat's webview. It draws the state the extension sends and reports
 // what the user does; the conversation itself lives in the extension (chatPanel.ts).
 
-import { referenceLink, renderMarkdown } from '../shared/markdown.ts';
-import { parseReference } from '../shared/reference.ts';
+import { escapeHtml, referenceLink, renderMarkdown } from '../shared/markdown.ts';
+import { parseReference, shortLabel } from '../shared/reference.ts';
 
 interface Message {
   role: 'user' | 'assistant';
@@ -67,12 +67,15 @@ function el(tag: string, className?: string, text?: string): HTMLElement {
   return node;
 }
 
-/** `text` as a link to the code it names, when it names code; plain text otherwise. */
+/**
+ * `text` as a link to the code it names, when it names code; plain text otherwise. The link
+ * shows the file name and lines, and its tooltip the whole path.
+ */
 function linked(text: string, lenient = false): HTMLElement {
   const span = el('span', undefined, text);
   const ref = parseReference(text, lenient);
-  // referenceLink builds the element from escaped text: nothing in `text` reaches the page as HTML.
-  if (ref) span.innerHTML = referenceLink(ref, span.innerHTML);
+  // The link is built from escaped text: nothing in `text` reaches the page as HTML.
+  if (ref) span.innerHTML = referenceLink(ref, escapeHtml(shortLabel(ref)));
   return span;
 }
 

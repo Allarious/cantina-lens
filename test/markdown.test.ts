@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { renderMarkdown } from '../src/shared/markdown.ts';
-import { parseReference } from '../src/shared/reference.ts';
+import { parseReference, shortLabel } from '../src/shared/reference.ts';
 
 test('renders the Markdown a reply usually contains', () => {
   const html = renderMarkdown(
@@ -64,7 +64,7 @@ test('references to code become links, however the reply writes them', () => {
     links(
       renderMarkdown(
         [
-          // A Markdown link whose text repeats its target is shown once, not twice.
+          // A Markdown link whose text repeats its target is shown once, and short.
           `Defined at [${long}:177](${long}:177).`,
           'The call is at `src/Vault.sol:20`, lines src/Vault.sol:18-23, in Vault.sol.',
           '- [`withdraw`](src/Vault.sol#L18-L23) and (lib/Math.t.sol:7:3)',
@@ -74,18 +74,39 @@ test('references to code become links, however the reply writes them', () => {
         ].join('\n'),
       ),
     ),
+    // The link shows the file name and the lines. Where it goes is the whole path.
     [
-      [long, '177', '177', `${long}:177`],
-      ['src/Vault.sol', '20', '20', 'src/Vault.sol:20'],
-      ['src/Vault.sol', '18', '23', 'src/Vault.sol:18-23'],
+      [long, '177', '177', 'BridgeHookDecoder.sol:177'],
+      ['src/Vault.sol', '20', '20', 'Vault.sol:20'],
+      ['src/Vault.sol', '18', '23', 'Vault.sol:18-23'],
       ['Vault.sol', undefined, undefined, 'Vault.sol'],
       ['src/Vault.sol', '18', '23', 'withdraw'],
-      ['lib/Math.t.sol', '7', '7', 'lib/Math.t.sol:7:3'],
-      ['src/a.rs', '5', '5', 'src/a.rs:5'],
-      ['b.go', '9', '9', 'b.go#L9'],
+      ['lib/Math.t.sol', '7', '7', 'Math.t.sol:7'],
+      ['src/a.rs', '5', '5', 'a.rs:5'],
+      ['b.go', '9', '9', 'b.go:9'],
     ],
   );
-  assert.ok(renderMarkdown(`[${long}:177](${long}:177)`).split(long).length === 4, 'path: once in data-path, once in the title, once as text');
+  const html = renderMarkdown(`[${long}:177](${long}:177) and \`${long}:140\``);
+  assert.equal(html.split(long).length, 5, 'the whole path is in each link\'s target and tooltip, never in the text');
+  assert.ok(html.includes(`title="Open ${long}:177">BridgeHookDecoder.sol:177</a>`));
+  assert.ok(html.includes('<code>BridgeHookDecoder.sol:140</code></a>'));
+});
+
+test('two files with the same name keep the folders that tell them apart', () => {
+  const html = renderMarkdown(
+    'Compare `packages/l1/src/Bridge.sol:10` with packages/l2/src/Bridge.sol:12-14, and src/Vault.sol:3. ' +
+      'Also /Users/me/repo/packages/l1/src/Bridge.sol:40, the same file as the first.',
+  );
+  assert.deepEqual(
+    links(html).map((link) => link[3]),
+    ['l1/src/Bridge.sol:10', 'l2/src/Bridge.sol:12-14', 'Vault.sol:3', 'l1/src/Bridge.sol:40'],
+  );
+  assert.equal(shortLabel({ path: 'a/b/C.sol', startLine: 5, endLine: 9 }), 'C.sol:5-9');
+  assert.equal(shortLabel({ path: 'a/b/C.sol' }, ['a/b/C.sol', 'x/y/D.sol']), 'C.sol');
+  assert.equal(shortLabel({ path: 'a/C.sol', startLine: 1 }, ['b/C.sol']), 'a/C.sol:1');
+  assert.equal(shortLabel({ path: 'C.sol', startLine: 1 }, ['b/C.sol']), 'C.sol:1');
+  // Text that would pass for a slot marker is dropped before rendering.
+  assert.equal(renderMarkdown('a\u00000\u0000b src/Vault.sol:2').includes('\u0000'), false);
 });
 
 test('what is not a file is not a link, and a link never carries an address', () => {

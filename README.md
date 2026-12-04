@@ -13,9 +13,10 @@ with Claude about the code you select.
 - **Side chat.** Select code, then right-click → "Discuss Selection with Claude" (`⌥⌘L`). A chat
   opens beside the editor with the selection attached, together with any findings that touch
   those lines. Findings can also be sent to the chat from the panel or from a highlight's hover.
-- **Links to code.** When a reply points at code (`src/Vault.sol:18-23`), click the reference
-  to open the file with those lines selected. The chips for attached code and the "Read …" lines
-  under a reply open their files too.
+- **Links to code.** When a reply points at code, click the reference to open the file with
+  those lines selected. A link shows the file name and the lines (`Vault.sol:18-23`), however long
+  the path is; hover for the whole path. Folders appear only when a reply refers to two files with
+  the same name. The chips for attached code and the "Read …" lines under a reply are links too.
 - **Tutor mode.** Select code, then right-click → "Teach Me This Code (Socratic Tutor)". Instead
   of explaining the code, Claude teaches it by asking you questions. See [Tutor mode](#tutor-mode).
 

@@ -56,3 +56,23 @@ export function referenceLabel(ref: CodeReference): string {
   const lines = ref.endLine && ref.endLine !== ref.startLine ? `${ref.startLine}-${ref.endLine}` : `${ref.startLine}`;
   return `${ref.path}:${lines}`;
 }
+
+const segmentsOf = (path: string): string[] => path.split('/').filter(Boolean);
+const tail = (segments: string[], count: number): string => segments.slice(-count).join('/');
+
+/**
+ * What a link to `ref` shows: the file name and the lines, like "Vault.sol:18-23". The folders
+ * are left out, since the link's tooltip has the whole path. `paths` are the other files
+ * referred to in the same message: if one of them has the same name, as many folders are kept
+ * as it takes to tell the two apart.
+ */
+export function shortLabel(ref: CodeReference, paths: readonly string[] = []): string {
+  const own = segmentsOf(ref.path);
+  const rivals = [...new Set(paths)]
+    .map(segmentsOf)
+    // The same file written two ways (src/Vault.sol and /repo/src/Vault.sol) is not a rival.
+    .filter((other) => tail(other, own.length) !== tail(own, other.length));
+  let keep = 1;
+  while (keep < own.length && rivals.some((other) => tail(other, keep) === tail(own, keep))) keep++;
+  return referenceLabel({ ...ref, path: tail(own, keep) || ref.path });
+}

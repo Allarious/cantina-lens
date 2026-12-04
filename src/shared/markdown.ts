@@ -4,9 +4,10 @@
 //
 // The one thing that is clickable is a reference to code (src/Vault.sol:20). It becomes an
 // <a class="ref"> with no href: the chat's own script reports a click to the extension, which
-// opens the file only if it is inside the workspace.
+// opens the file only if it is inside the workspace. A link shows the file name and the lines
+// (Vault.sol:20), with the whole path in its tooltip.
 
-import { REFERENCE_IN_TEXT, parseReference, referenceLabel } from './reference.ts';
+import { REFERENCE_IN_TEXT, parseReference, referenceLabel, shortLabel } from './reference.ts';
 import type { CodeReference } from './reference.ts';
 
 export function escapeHtml(text: string): string {
@@ -27,6 +28,27 @@ export function referenceLink(ref: CodeReference, label: string): string {
   return `<a class="ref" role="link" tabindex="0" data-path="${path}"${lines} title="${title}">${label}</a>`;
 }
 
+/**
+ * The links of one message whose text is the reference itself. What they show depends on the
+ * other files the message refers to (see shortLabel), which is only known once all of it has
+ * been read, so each leaves a numbered slot that is filled in at the end.
+ */
+type Slots = CodeReference[];
+const SLOT = /\u0000(\d+)\u0000/g;
+
+function shortLink(ref: CodeReference, slots: Slots, asCode: boolean): string {
+  const slot = `\u0000${slots.push(ref) - 1}\u0000`;
+  return referenceLink(ref, asCode ? `<code>${slot}</code>` : slot);
+}
+
+function fillSlots(html: string, slots: Slots): string {
+  const paths = slots.map((ref) => ref.path);
+  return html.replace(SLOT, (_, index: string) => {
+    const ref = slots[Number(index)];
+    return ref ? escapeHtml(shortLabel(ref, paths)) : '';
+  });
+}
+
 function emphasis(text: string): string {
   return escapeHtml(text)
     .replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>')
@@ -34,19 +56,18 @@ function emphasis(text: string): string {
 }
 
 /** Running text. References to code written out in it, like src/Vault.sol:20, become links. */
-function plain(text: string): string {
+function plain(text: string, slots: Slots): string {
   // The characters a reference is made of are not changed by escaping, so it can be found afterwards.
   return emphasis(text).replace(REFERENCE_IN_TEXT, (found) => {
     const ref = parseReference(found);
-    return ref ? referenceLink(ref, found) : found;
+    return ref ? shortLink(ref, slots, false) : found;
   });
 }
 
 /** A code span. One that is nothing but a reference, like `src/Vault.sol:20`, is a link. */
-function codeSpan(inner: string, linked: boolean): string {
-  const code = `<code>${escapeHtml(inner)}</code>`;
-  const ref = linked ? parseReference(inner.trim()) : undefined;
-  return ref ? referenceLink(ref, code) : code;
+function codeSpan(inner: string, slots?: Slots): string {
+  const ref = slots ? parseReference(inner.trim()) : undefined;
+  return ref && slots ? shortLink(ref, slots, true) : `<code>${escapeHtml(inner)}</code>`;
 }
 
 const CODE_SPAN = /(`[^`\n]+`)/g;
@@ -57,29 +78,37 @@ const TOKEN = /(`[^`\n]+`)|(!?)\[((?:`[^`\n]*`|[^\]\n`])+)\]\(([^)\s]+)\)/g;
 function linkLabel(text: string): string {
   return text
     .split(CODE_SPAN)
-    .map((part, index) => (index % 2 === 1 ? codeSpan(part.slice(1, -1), false) : emphasis(part)))
+    .map((part, index) => (index % 2 === 1 ? codeSpan(part.slice(1, -1)) : emphasis(part)))
     .join('');
 }
 
-function inline(text: string): string {
+function inlineText(text: string, slots: Slots): string {
   let out = '';
   let last = 0;
   // Code spans are taken as they come, so nothing inside them is treated as a link or emphasis.
   for (const match of text.matchAll(TOKEN)) {
-    out += plain(text.slice(last, match.index));
+    out += plain(text.slice(last, match.index), slots);
     last = match.index + match[0].length;
     if (match[1]) {
-      out += codeSpan(match[1].slice(1, -1), true);
+      out += codeSpan(match[1].slice(1, -1), slots);
       continue;
     }
-    const label = linkLabel(match[3] ?? '');
+    const label = match[3] ?? '';
     const target = match[4] ?? '';
     // A link whose target is a file in the repository jumps to the code. Any other target
     // (a web address, an image) stays text.
     const ref = match[2] ? undefined : parseReference(target, true);
-    out += ref ? referenceLink(ref, label) : `${label} <span class="url">(${escapeHtml(target)})</span>`;
+    if (!ref) {
+      out += `${linkLabel(label)} <span class="url">(${escapeHtml(target)})</span>`;
+      continue;
+    }
+    // A label that only repeats where the link goes is shown in the short form, like any other
+    // reference. A label with words of its own ([the update](src/Vault.sol#L22)) is kept.
+    const bare = label.replace(/^`(.*)`$/, '$1').trim();
+    const repeats = bare === target || parseReference(bare) !== undefined;
+    out += repeats ? shortLink(ref, slots, label.startsWith('`')) : referenceLink(ref, linkLabel(label));
   }
-  return out + plain(text.slice(last));
+  return out + plain(text.slice(last), slots);
 }
 
 const FENCE = /^\s*```\s*([\w+#.-]*)\s*$/;
@@ -96,8 +125,11 @@ function cells(row: string): string[] {
 }
 
 export function renderMarkdown(source: string): string {
-  const lines = source.replace(/\r\n?/g, '\n').split('\n');
+  // NUL marks a slot (see Slots), so none may come in with the text.
+  const lines = source.replace(/\u0000/g, '').replace(/\r\n?/g, '\n').split('\n');
   const out: string[] = [];
+  const slots: Slots = [];
+  const inline = (text: string): string => inlineText(text, slots);
   let paragraph: string[] = [];
   const flush = (): void => {
     if (paragraph.length) out.push(`<p>${paragraph.map(inline).join('<br>')}</p>`);
@@ -187,5 +219,5 @@ export function renderMarkdown(source: string): string {
     i++;
   }
   flush();
-  return out.join('\n');
+  return fillSlots(out.join('\n'), slots);
 }
