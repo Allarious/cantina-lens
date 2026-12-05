@@ -57,7 +57,9 @@ code --extensionDevelopmentPath="$PWD" test/fixtures/workspace
 - **Your browser** (no API key needed): run "Cantina Lens: Import Findings from Browser" and paste
   the repository's Cantina URL. The findings page opens in your browser, where you are already
   signed in; copy it (select all, copy) and choose "Import from Clipboard". Repositories with more
-  than 100 findings take one copy per page. Run it again to refresh.
+  than 100 findings take one copy per page. Run it again to refresh: once findings are imported it
+  remembers the repository and goes straight to the browser. To switch to another repository, run
+  "Cantina Lens: Import Findings from Another Repository…" (also in the panel's `…` menu).
 - **A file**: `.cantina/findings.json` in the workspace, in the shape the Cantina API returns
   (`{ "findings": [...] }`, or a bare array). The browser import writes this file.
 - **The Cantina API with a key**: run "Cantina Lens: Connect to Cantina with an API Key". Keys are

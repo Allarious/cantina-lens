@@ -2,7 +2,7 @@
   "name": "cantina-lens",
   "displayName": "Cantina Lens",
   "description": "See Cantina findings on the code they affect, and discuss selected code with Claude in a side chat.",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "publisher": "local-dev",
   "private": true,
   "license": "UNLICENSED",
@@ -100,6 +100,11 @@
         "icon": "$(cloud-download)"
       },
       {
+        "command": "cantinaLens.importFromOtherRepository",
+        "title": "Import Findings from Another Repository…",
+        "category": "Cantina Lens"
+      },
+      {
         "command": "cantinaLens.connect",
         "title": "Connect to Cantina with an API Key",
         "category": "Cantina Lens"
@@ -186,6 +191,11 @@
           "command": "cantinaLens.importFromBrowser",
           "when": "view == cantinaLens.findings",
           "group": "navigation@4"
+        },
+        {
+          "command": "cantinaLens.importFromOtherRepository",
+          "when": "view == cantinaLens.findings",
+          "group": "source@0"
         },
         {
           "command": "cantinaLens.connect",

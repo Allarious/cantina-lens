@@ -30,8 +30,12 @@ export interface CantinaLensApi {
   tree: FindingsTree;
   reload(): Promise<void>;
   chat(): ChatPanel | undefined;
-  /** The browser import with its user interaction supplied by the caller. Returns how many findings were saved. */
-  importFromBrowser(ui: ImportUi, repository: string): Promise<number | undefined>;
+  /**
+   * The browser import with its user interaction supplied by the caller. Without `repository` it
+   * uses the loaded findings' repository, and asks only when that is not known.
+   * Returns how many findings were saved.
+   */
+  importFromBrowser(ui: ImportUi, repository?: string): Promise<number | undefined>;
 }
 
 export async function activate(context: vscode.ExtensionContext): Promise<CantinaLensApi> {
@@ -342,16 +346,20 @@ export async function activate(context: vscode.ExtensionContext): Promise<Cantin
 
   /**
    * Imports findings through the browser (see importer.ts) and saves them as the workspace's
-   * findings file. `repository` skips the question about which repository.
+   * findings file. `repository` skips the question about which repository. Without it, a refresh
+   * of the findings already loaded goes straight to the browser, since the loaded file records
+   * its repository; `ask` asks anyway, to import from a different repository.
    */
-  const runImport = async (ui: ImportUi, repository?: string): Promise<number | undefined> => {
+  const runImport = async (ui: ImportUi, repository?: string, ask = false): Promise<number | undefined> => {
     const target = findingsFile();
     if (!folder() || !target) {
       void vscode.window.showWarningMessage('Cantina Lens: open the repository folder first, so the findings have somewhere to go.');
       return undefined;
     }
+    const known = ask ? null : repositoryId;
     const input =
       repository ??
+      known ??
       (await vscode.window.showInputBox({
         title: 'Import Findings from Browser',
         prompt: 'URL of the repository on Cantina (any page of it), or its repository ID',
@@ -434,6 +442,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<Cantin
   register('cantinaLens.showHighlights', () => highlights.setEnabled(true));
   register('cantinaLens.connect', connect);
   register('cantinaLens.importFromBrowser', () => runImport(browserUi));
+  register('cantinaLens.importFromOtherRepository', () => runImport(browserUi, undefined, true));
   register('cantinaLens.clearApiKey', async () => {
     await context.secrets.delete(API_KEY_SECRET);
     void vscode.window.showInformationMessage('Cantina Lens: the stored API key was removed.');

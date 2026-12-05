@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.4 (2026-12-05)
+
+- "Import Findings from Browser" no longer asks which repository when the loaded findings came
+  from an earlier import: it goes straight to the browser to refresh them.
+- New command "Import Findings from Another Repository…" (also in the panel's `…` menu) for
+  switching to a different repository.
+
 ## 0.1.3 (2026-12-04)
 
 - Links to code are short: `BridgeHookDecoder.sol:177` in place of the whole path, which is

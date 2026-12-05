@@ -286,6 +286,25 @@ async function main(step) {
     assert.deepEqual(anchors()[1], [19, 19, 'exact']);
   });
 
+  await step('importing again reuses the repository of the loaded findings without asking', async () => {
+    const repository = '27a8ef5c-1b2d-4c3e-9f4a-5b6c7d8e9f00';
+    const opened = [];
+    const texts = [
+      JSON.stringify({
+        findings: [{ id: 'i4', number: 4, title: 'Imported i4', status: 'new', severity: 'low', labels: [], relatedFiles: [] }],
+      }),
+    ];
+    const ui = { open: async (url) => void opened.push(url), read: async () => texts.shift() };
+    // No repository given: an input box would leave this waiting until the suite times out.
+    const count = await api.importFromBrowser(ui);
+    assert.equal(count, 1);
+    assert.equal(opened.length, 1);
+    assert.ok(opened[0].startsWith(`https://cantina.xyz/api/v0/repositories/${repository}/findings?`));
+    assert.equal(api.store.findings.length, 1);
+    const commands = await vscode.commands.getCommands(true);
+    assert.ok(commands.includes('cantinaLens.importFromOtherRepository'), 'the other-repository command is registered');
+  });
+
   await vscode.commands.executeCommand('workbench.action.closeAllEditors');
 }
 
