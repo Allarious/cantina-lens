@@ -44,8 +44,10 @@ export class Highlights implements vscode.Disposable {
   readonly onDidToggle = this.changed.event;
   private readonly store: FindingsStore;
 
-  constructor(store: FindingsStore) {
+  /** `enabled` is the starting state, so a choice remembered from an earlier session applies at once. */
+  constructor(store: FindingsStore, enabled = true) {
     this.store = store;
+    this.on = enabled;
     for (const severity of SEVERITIES) {
       const rgb = SEVERITY_RGB[severity];
       this.bySeverity.set(

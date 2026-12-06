@@ -1,0 +1,15 @@
+{
+  "name": "cantina-lens-restart-check",
+  "displayName": "Cantina Lens restart check (test only)",
+  "description": "Loaded next to Cantina Lens by test/integration/launch.mjs to check what it remembers across a restart.",
+  "version": "0.0.0",
+  "publisher": "local-dev",
+  "private": true,
+  "engines": {
+    "vscode": "^1.95.0"
+  },
+  "main": "./extension.cjs",
+  "activationEvents": [
+    "onStartupFinished"
+  ]
+}

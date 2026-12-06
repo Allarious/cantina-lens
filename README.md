@@ -9,7 +9,8 @@ with Claude about the code you select.
   severity. Clicking a finding opens the file at the affected lines.
 - **Highlights.** The affected lines are tinted by severity in the editor, with the finding on
   hover. Toggle them with the eye button in the panel, the status bar item, or
-  "Cantina Lens: Toggle Finding Highlights".
+  "Cantina Lens: Toggle Finding Highlights". The choice is remembered for each workspace, so
+  highlights you hid stay hidden when the window is reloaded or reopened.
 - **Side chat.** Select code, then right-click → "Discuss Selection with Claude" (`⌥⌘L`). A chat
   opens beside the editor with the selection attached, together with any findings that touch
   those lines. Findings can also be sent to the chat from the panel or from a highlight's hover.
@@ -133,8 +134,10 @@ npm run test:integration  # drives the extension inside your installed VS Code
 npm run package           # builds the .vsix
 ```
 
-The integration run opens a VS Code window for a few seconds. It uses a throwaway profile and a
-stand-in for the Claude CLI, so it needs no account.
+The integration run opens a VS Code window for a few seconds, three times: once for the suite,
+then twice more to check what is remembered after a restart (VS Code keeps no storage during a
+test run, so that check uses two ordinary launches and the helper in `test/integration/restart`).
+It uses a throwaway profile and a stand-in for the Claude CLI, so it needs no account.
 
 Layout: `src/findings` (parsing, locating, panel, highlights), `src/claude` (CLI runner, prompt,
 chat panel), `src/webview` (the chat's UI), `src/shared` (Markdown and code references, used by

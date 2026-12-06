@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.5 (2026-12-06)
+
+- Hiding or showing the highlights is remembered for each workspace: highlights you hid stay
+  hidden when the window is reloaded or reopened.
+
 ## 0.1.4 (2026-12-05)
 
 - "Import Findings from Browser" no longer asks which repository when the loaded findings came

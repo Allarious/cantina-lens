@@ -23,6 +23,8 @@ const DEFAULT_BASE_URL = 'https://cantina.xyz';
 const SECTION = 'cantinaLens';
 const API_KEY_SECRET = 'cantinaLens.apiKey';
 const VIEW_ID = 'cantinaLens.findings';
+/** workspaceState key: whether highlights are shown in this workspace, kept across window reloads. */
+const HIGHLIGHTS_STATE_KEY = 'cantinaLens.highlightsOn';
 
 export interface CantinaLensApi {
   store: FindingsStore;
@@ -30,6 +32,8 @@ export interface CantinaLensApi {
   tree: FindingsTree;
   reload(): Promise<void>;
   chat(): ChatPanel | undefined;
+  /** The highlights choice stored for this workspace, or undefined when none was made yet. */
+  savedHighlights(): boolean | undefined;
   /**
    * The browser import with its user interaction supplied by the caller. Without `repository` it
    * uses the loaded findings' repository, and asks only when that is not known.
@@ -40,7 +44,8 @@ export interface CantinaLensApi {
 
 export async function activate(context: vscode.ExtensionContext): Promise<CantinaLensApi> {
   const store = new FindingsStore();
-  const highlights = new Highlights(store);
+  // Someone who hid the highlights in this workspace should not have them come back on reload.
+  const highlights = new Highlights(store, context.workspaceState.get<boolean>(HIGHLIGHTS_STATE_KEY) !== false);
   const tree = new FindingsTree(store);
   const view = vscode.window.createTreeView(VIEW_ID, { treeDataProvider: tree, showCollapseAll: true });
   const status = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 0);
@@ -83,7 +88,10 @@ export async function activate(context: vscode.ExtensionContext): Promise<Cantin
     status.show();
   };
   store.onChange(updateChrome);
-  context.subscriptions.push(highlights.onDidToggle(updateChrome));
+  context.subscriptions.push(
+    highlights.onDidToggle(updateChrome),
+    highlights.onDidToggle((on) => void context.workspaceState.update(HIGHLIGHTS_STATE_KEY, on)),
+  );
 
   const findingsFile = (): vscode.Uri | undefined => {
     const file = setting('findingsFile') || '.cantina/findings.json';
@@ -468,7 +476,15 @@ export async function activate(context: vscode.ExtensionContext): Promise<Cantin
   watch();
   await reload();
 
-  return { store, highlights, tree, reload, chat: () => ChatPanel.current, importFromBrowser: runImport };
+  return {
+    store,
+    highlights,
+    tree,
+    reload,
+    chat: () => ChatPanel.current,
+    savedHighlights: () => context.workspaceState.get<boolean>(HIGHLIGHTS_STATE_KEY),
+    importFromBrowser: runImport,
+  };
 }
 
 export function deactivate(): void {}

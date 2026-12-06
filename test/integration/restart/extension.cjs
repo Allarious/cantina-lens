@@ -1,0 +1,43 @@
+// Checks what Cantina Lens remembers from one session to the next.
+//
+// VS Code keeps no storage while it runs extension tests, so suite.cjs cannot see this. This
+// helper is loaded next to the extension in two ordinary launches of the same workspace and
+// profile (see launch.mjs): "remember" hides the highlights and quits, "recall" checks that
+// they are still hidden. It does nothing unless launch.mjs started the window.
+
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const vscode = require('vscode');
+
+exports.activate = async function activate() {
+  const phase = process.env.CANTINA_LENS_TEST_PHASE;
+  const out = process.env.CANTINA_LENS_TEST_OUT;
+  if (!out || (phase !== 'remember' && phase !== 'recall')) return;
+
+  const passed = [];
+  let failure;
+  try {
+    const extension = vscode.extensions.getExtension('local-dev.cantina-lens');
+    assert.ok(extension, 'the extension is present');
+    const api = await extension.activate();
+    assert.ok(api.store.findings.length > 0, 'findings are loaded');
+
+    if (phase === 'remember') {
+      assert.equal(api.highlights.enabled, true, 'highlights start shown in a workspace with no stored choice');
+      await vscode.commands.executeCommand('cantinaLens.hideHighlights');
+      assert.equal(api.highlights.enabled, false);
+      passed.push('hiding the highlights is stored when the window closes');
+    } else {
+      assert.equal(api.savedHighlights(), false, 'the stored choice survived the restart');
+      assert.equal(api.highlights.enabled, false, 'and it is applied when the extension starts');
+      await vscode.commands.executeCommand('cantinaLens.showHighlights');
+      assert.equal(api.highlights.enabled, true);
+      passed.push('highlights hidden before a restart are still hidden after it');
+    }
+  } catch (err) {
+    failure = String((err && err.stack) || err);
+  }
+  fs.writeFileSync(out, JSON.stringify({ ok: !failure, passed, error: failure, vscode: vscode.version }, null, 2));
+  // An ordinary quit, so VS Code writes its state to disk the way it does for a user.
+  await vscode.commands.executeCommand('workbench.action.quit');
+};

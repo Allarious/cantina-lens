@@ -80,10 +80,13 @@ async function main(step) {
 
   await step('toggles highlights', async () => {
     assert.equal(api.highlights.enabled, true);
+    assert.equal(api.savedHighlights(), undefined, 'a fresh workspace has no stored choice');
     await vscode.commands.executeCommand('cantinaLens.toggleHighlights');
     assert.equal(api.highlights.enabled, false);
+    assert.equal(api.savedHighlights(), false, 'hiding is remembered for this workspace');
     await vscode.commands.executeCommand('cantinaLens.showHighlights');
     assert.equal(api.highlights.enabled, true);
+    assert.equal(api.savedHighlights(), true, 'showing again is remembered too');
   });
 
   await step('highlights follow the code while it is edited', async () => {
