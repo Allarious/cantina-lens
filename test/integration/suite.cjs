@@ -238,6 +238,21 @@ async function main(step) {
     assert.deepEqual(Object.keys(anchors()), ['1', '2']);
   });
 
+  await step('the panel says how long ago the findings were imported', async () => {
+    const file = path.join(workspace, '.cantina/findings.json');
+    const list = JSON.parse(fs.readFileSync(file, 'utf8'));
+    const threeDaysAgo = new Date(Date.now() - 3 * 24 * 3600_000 - 60_000).toISOString();
+    fs.writeFileSync(file, JSON.stringify({ ...list, importedAt: threeDaysAgo }));
+    await until(() => api.store.importedAt !== null, 'the watcher to reload the file');
+    assert.equal(api.chrome().description, '.cantina/findings.json · imported 3 days ago');
+    assert.match(api.chrome().statusTooltip, /\(3 days ago\)\.$/);
+    // A file without a usable time shows only where the findings came from.
+    fs.writeFileSync(file, JSON.stringify({ ...list, importedAt: 'not a date' }));
+    await until(() => api.store.importedAt === null, 'the watcher to reload the file');
+    assert.equal(api.chrome().description, '.cantina/findings.json');
+    assert.doesNotMatch(api.chrome().statusTooltip, /Imported/);
+  });
+
   await step('a broken findings file is reported and the list is kept', async () => {
     fs.writeFileSync(path.join(workspace, '.cantina/findings.json'), '{ not json');
     await vscode.commands.executeCommand('cantinaLens.reload');
@@ -278,6 +293,10 @@ async function main(step) {
 
     const saved = JSON.parse(fs.readFileSync(path.join(workspace, '.cantina/findings.json'), 'utf8'));
     assert.equal(saved.repositoryId, repository);
+    // Fresh findings say so in the panel's description and the status bar tooltip.
+    assert.equal(api.store.importedAt?.toISOString(), saved.importedAt);
+    assert.equal(api.chrome().description, '.cantina/findings.json · imported just now');
+    assert.match(api.chrome().statusTooltip, /\nImported .+ \(just now\)\.$/);
     assert.deepEqual(saved.findings.map((f) => f.id), ['i1', 'i2', 'i3']);
     assert.match(fs.readFileSync(path.join(workspace, '.cantina/.gitignore'), 'utf8'), /^\*$/m);
 

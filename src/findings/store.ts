@@ -21,6 +21,8 @@ export class FindingsStore {
 
   /** Where the findings came from, for display ("Cantina API", a file name, or ""). */
   origin = '';
+  /** When the findings were imported, if the file records it. Shown so stale findings stand out. */
+  importedAt: Date | null = null;
 
   get findings(): readonly Finding[] {
     return this.items;
@@ -30,9 +32,10 @@ export class FindingsStore {
     return this.byId.get(id);
   }
 
-  set(findings: Finding[], origin: string): void {
+  set(findings: Finding[], origin: string, importedAt: Date | null = null): void {
     this.items = findings;
     this.origin = origin;
+    this.importedAt = importedAt;
     this.byId = new Map(findings.map((finding) => [finding.id, finding]));
     this.byBaseName = new Map();
     for (const finding of findings) {

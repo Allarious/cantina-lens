@@ -61,6 +61,8 @@ code --extensionDevelopmentPath="$PWD" test/fixtures/workspace
   than 100 findings take one copy per page. Run it again to refresh: once findings are imported it
   remembers the repository and goes straight to the browser. To switch to another repository, run
   "Cantina Lens: Import Findings from Another Repository…" (also in the panel's `…` menu).
+  The panel's title says how old the import is ("imported 3 days ago"), and the status bar item's
+  tooltip gives the date and time, so stale findings are easy to spot.
 - **A file**: `.cantina/findings.json` in the workspace, in the shape the Cantina API returns
   (`{ "findings": [...] }`, or a bare array). The browser import writes this file.
 - **The Cantina API with a key**: run "Cantina Lens: Connect to Cantina with an API Key". Keys are

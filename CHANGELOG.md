@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.6 (2026-12-07)
+
+- The Findings panel says how long ago the findings were imported, for example
+  ".cantina/findings.json · imported 3 days ago", and the status bar item's tooltip gives the
+  exact date and time. Stale findings are easy to spot before you trust them.
+
 ## 0.1.5 (2026-12-06)
 
 - Hiding or showing the highlights is remembered for each workspace: highlights you hid stay

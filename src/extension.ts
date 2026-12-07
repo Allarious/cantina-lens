@@ -6,6 +6,7 @@ import * as vscode from 'vscode';
 import { ChatPanel } from './claude/chatPanel.ts';
 import type { ChatSettings } from './claude/chatPanel.ts';
 import type { Attachment, ChatMode } from './claude/prompt.ts';
+import { importedAgo, parseImportedAt } from './findings/age.ts';
 import { Highlights } from './findings/highlights.ts';
 import { importFromBrowser } from './findings/importer.ts';
 import type { ImportUi } from './findings/importer.ts';
@@ -34,6 +35,8 @@ export interface CantinaLensApi {
   chat(): ChatPanel | undefined;
   /** The highlights choice stored for this workspace, or undefined when none was made yet. */
   savedHighlights(): boolean | undefined;
+  /** The Findings panel's description and the status bar tooltip, as shown now. */
+  chrome(): { description: string | undefined; statusTooltip: string };
   /**
    * The browser import with its user interaction supplied by the caller. Without `repository` it
    * uses the loaded findings' repository, and asks only when that is not known.
@@ -66,28 +69,36 @@ export async function activate(context: vscode.ExtensionContext): Promise<Cantin
 
   /** The Cantina repository the loaded findings belong to, when known. Used for links to the web app. */
   let repositoryId: string | null = null;
-  const show = (findings: Finding[], origin: string, repository: string | null): void => {
+  const show = (findings: Finding[], origin: string, repository: string | null, importedAt: Date | null = null): void => {
     repositoryId = repository;
     tree.hasWebLinks = repository !== null;
-    store.set(findings, origin);
+    store.set(findings, origin, importedAt);
   };
 
   const updateChrome = (): void => {
     const count = store.findings.length;
     void vscode.commands.executeCommand('setContext', 'cantinaLens.highlightsOn', highlights.enabled);
     view.badge = count ? { value: count, tooltip: `${count} Cantina findings` } : undefined;
-    view.description = store.origin || undefined;
+    const age = store.importedAt ? importedAgo(store.importedAt, new Date()) : '';
+    view.description = [store.origin, age].filter(Boolean).join(' · ') || undefined;
     if (count === 0) {
       status.hide();
       return;
     }
     status.text = `$(${highlights.enabled ? 'eye' : 'eye-closed'}) Cantina ${count}`;
-    status.tooltip = highlights.enabled
-      ? `${count} Cantina findings highlighted. Click to hide.`
-      : `${count} Cantina findings loaded, highlights hidden. Click to show.`;
+    status.tooltip =
+      (highlights.enabled
+        ? `${count} Cantina findings highlighted. Click to hide.`
+        : `${count} Cantina findings loaded, highlights hidden. Click to show.`) +
+      (store.importedAt ? `\nImported ${store.importedAt.toLocaleString()} (${age.replace(/^imported /, '')}).` : '');
     status.show();
   };
   store.onChange(updateChrome);
+  // "imported 2 hours ago" ages while the window stays open: refresh it now and then.
+  const ageTimer = setInterval(() => {
+    if (store.importedAt) updateChrome();
+  }, 5 * 60_000);
+  context.subscriptions.push({ dispose: () => clearInterval(ageTimer) });
   context.subscriptions.push(
     highlights.onDidToggle(updateChrome),
     highlights.onDidToggle((on) => void context.workspaceState.update(HIGHLIGHTS_STATE_KEY, on)),
@@ -134,11 +145,12 @@ export async function activate(context: vscode.ExtensionContext): Promise<Cantin
       }
       const payload: unknown = JSON.parse(new TextDecoder().decode(bytes));
       // An imported file records which repository it came from.
-      const recorded = (payload as { repositoryId?: unknown } | null)?.repositoryId;
+      const recorded = payload as { repositoryId?: unknown; importedAt?: unknown } | null;
       show(
         parseFindingList(payload).findings,
         vscode.workspace.asRelativePath(uri, false),
-        typeof recorded === 'string' ? extractRepositoryId(recorded) : null,
+        typeof recorded?.repositoryId === 'string' ? extractRepositoryId(recorded.repositoryId) : null,
+        parseImportedAt(recorded?.importedAt),
       );
     } catch (err) {
       void vscode.window.showErrorMessage(`Cantina Lens: ${err instanceof Error ? err.message : String(err)}`);
@@ -483,6 +495,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<Cantin
     reload,
     chat: () => ChatPanel.current,
     savedHighlights: () => context.workspaceState.get<boolean>(HIGHLIGHTS_STATE_KEY),
+    chrome: () => ({ description: view.description, statusTooltip: String(status.tooltip ?? '') }),
     importFromBrowser: runImport,
   };
 }
