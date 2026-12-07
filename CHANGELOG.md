@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.7 (2026-12-07)
+
+- Fixed: switching Tutor on in the middle of a conversation had no effect, and Claude went on
+  answering directly. The mode now goes out with every message, so the switch works at any
+  point, in both directions.
+- In tutor mode a direct question ("why is this only unsafe when ...?") is taught with
+  questions, not answered. Say `just tell me` for a straight answer, or switch Tutor off.
+- Ask "which mode is this?" and Claude tells you.
+
 ## 0.1.6 (2026-12-07)
 
 - The Findings panel says how long ago the findings were imported, for example

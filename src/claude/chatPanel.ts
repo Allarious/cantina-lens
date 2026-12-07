@@ -147,7 +147,8 @@ export class ChatPanel {
 
   /**
    * Switches between answering and tutoring. It applies from the next message on and the
-   * conversation carries over, so the tutor knows what was already discussed.
+   * conversation carries over, so the tutor knows what was already discussed. The mode goes
+   * out with each message, not with the system prompt, which a conversation cannot change.
    */
   setMode(mode: ChatMode): void {
     if (this.chatMode === mode) return;
@@ -205,7 +206,7 @@ export class ChatPanel {
         prompt: buildPrompt(question, attachments, mode),
         resume: this.sessionId,
         model: model || undefined,
-        appendSystemPrompt: systemPrompt(mode),
+        appendSystemPrompt: systemPrompt(),
       },
       (event) => this.onEvent(reply, event),
     );
