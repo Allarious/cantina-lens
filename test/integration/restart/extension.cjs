@@ -2,8 +2,8 @@
 //
 // VS Code keeps no storage while it runs extension tests, so suite.cjs cannot see this. This
 // helper is loaded next to the extension in two ordinary launches of the same workspace and
-// profile (see launch.mjs): "remember" hides the highlights and quits, "recall" checks that
-// they are still hidden. It does nothing unless launch.mjs started the window.
+// profile (see launch.mjs): "remember" hides the highlights and the closed findings and quits,
+// "recall" checks that they are still hidden. It does nothing unless launch.mjs started the window.
 
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -27,12 +27,20 @@ exports.activate = async function activate() {
       await vscode.commands.executeCommand('cantinaLens.hideHighlights');
       assert.equal(api.highlights.enabled, false);
       passed.push('hiding the highlights is stored when the window closes');
+      assert.equal(api.store.hidesClosed, false, 'closed findings are shown in a workspace with no stored choice');
+      await vscode.commands.executeCommand('cantinaLens.hideClosed');
+      assert.equal(api.store.hidesClosed, true);
+      passed.push('hiding closed findings is stored when the window closes');
     } else {
       assert.equal(api.savedHighlights(), false, 'the stored choice survived the restart');
       assert.equal(api.highlights.enabled, false, 'and it is applied when the extension starts');
       await vscode.commands.executeCommand('cantinaLens.showHighlights');
       assert.equal(api.highlights.enabled, true);
       passed.push('highlights hidden before a restart are still hidden after it');
+      assert.equal(api.store.hidesClosed, true, 'closed findings are still hidden after the restart');
+      await vscode.commands.executeCommand('cantinaLens.showClosed');
+      assert.equal(api.store.hidesClosed, false);
+      passed.push('closed findings hidden before a restart are still hidden after it');
     }
   } catch (err) {
     failure = String((err && err.stack) || err);

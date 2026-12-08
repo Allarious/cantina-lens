@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.8 (2026-12-08)
+
+- New: hide findings that are rejected, duplicate, spam or withdrawn, from the panel's `…` menu
+  or the command palette. They disappear from the list and from the highlights, the panel says
+  how many are hidden, and the choice is remembered for each workspace.
+
 ## 0.1.7 (2026-12-07)
 
 - Fixed: switching Tutor on in the middle of a conversation had no effect, and Claude went on

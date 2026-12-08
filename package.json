@@ -2,7 +2,7 @@
   "name": "cantina-lens",
   "displayName": "Cantina Lens",
   "description": "See Cantina findings on the code they affect, and discuss selected code with Claude in a side chat.",
-  "version": "0.1.7",
+  "version": "0.1.8",
   "publisher": "local-dev",
   "private": true,
   "license": "UNLICENSED",
@@ -66,7 +66,13 @@
     "viewsWelcome": [
       {
         "view": "cantinaLens.findings",
-        "contents": "No findings loaded for this workspace.\n[Import from Browser](command:cantinaLens.importFromBrowser)\nUses your Cantina sign-in in the browser. No API key needed.\n[Connect with an API Key](command:cantinaLens.connect)\n[Choose a Findings File](command:cantinaLens.pickFindingsFile)\nFindings are kept in .cantina/findings.json in this folder."
+        "contents": "No findings loaded for this workspace.\n[Import from Browser](command:cantinaLens.importFromBrowser)\nUses your Cantina sign-in in the browser. No API key needed.\n[Connect with an API Key](command:cantinaLens.connect)\n[Choose a Findings File](command:cantinaLens.pickFindingsFile)\nFindings are kept in .cantina/findings.json in this folder.",
+        "when": "!cantinaLens.allHidden"
+      },
+      {
+        "view": "cantinaLens.findings",
+        "contents": "Every loaded finding is rejected, duplicate, spam or withdrawn, and those are hidden.\n[Show Them](command:cantinaLens.showClosed)",
+        "when": "cantinaLens.allHidden"
       }
     ],
     "commands": [
@@ -92,6 +98,16 @@
         "title": "Show Finding Highlights",
         "category": "Cantina Lens",
         "icon": "$(eye-closed)"
+      },
+      {
+        "command": "cantinaLens.hideClosed",
+        "title": "Hide Rejected, Duplicate, Spam and Withdrawn Findings",
+        "category": "Cantina Lens"
+      },
+      {
+        "command": "cantinaLens.showClosed",
+        "title": "Show Rejected, Duplicate, Spam and Withdrawn Findings",
+        "category": "Cantina Lens"
       },
       {
         "command": "cantinaLens.importFromBrowser",
@@ -206,6 +222,16 @@
           "command": "cantinaLens.pickFindingsFile",
           "when": "view == cantinaLens.findings",
           "group": "source@2"
+        },
+        {
+          "command": "cantinaLens.hideClosed",
+          "when": "view == cantinaLens.findings && !cantinaLens.closedHidden",
+          "group": "filter@0"
+        },
+        {
+          "command": "cantinaLens.showClosed",
+          "when": "view == cantinaLens.findings && cantinaLens.closedHidden",
+          "group": "filter@0"
         }
       ],
       "view/item/context": [
@@ -231,6 +257,14 @@
         }
       ],
       "commandPalette": [
+        {
+          "command": "cantinaLens.hideClosed",
+          "when": "!cantinaLens.closedHidden"
+        },
+        {
+          "command": "cantinaLens.showClosed",
+          "when": "cantinaLens.closedHidden"
+        },
         {
           "command": "cantinaLens.hideHighlights",
           "when": "false"

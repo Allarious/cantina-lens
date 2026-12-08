@@ -50,6 +50,14 @@ export interface Finding {
   labels: string[];
 }
 
+/** Statuses of findings that Cantina will not count, which an auditor may want out of the way. */
+export const CLOSED_STATUSES = ['rejected', 'duplicate', 'spam', 'withdrawn'] as const;
+
+export function isClosed(finding: Finding): boolean {
+  const status = finding.status.trim().toLowerCase().replace(/[\s-]+/g, '_');
+  return (CLOSED_STATUSES as readonly string[]).includes(status);
+}
+
 export function findingLabel(finding: Finding): string {
   return finding.number === null ? finding.title : `#${finding.number} ${finding.title}`;
 }

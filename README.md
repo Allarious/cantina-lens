@@ -11,6 +11,11 @@ with Claude about the code you select.
   hover. Toggle them with the eye button in the panel, the status bar item, or
   "Cantina Lens: Toggle Finding Highlights". The choice is remembered for each workspace, so
   highlights you hid stay hidden when the window is reloaded or reopened.
+- **Hide closed findings.** "Hide Rejected, Duplicate, Spam and Withdrawn Findings" (in the
+  panel's `…` menu, or the command palette) takes those findings out of the list and the
+  highlights, so only the ones still in play remain. The panel's title says how many are hidden
+  ("3 closed hidden"); the matching "Show …" command brings them back. The choice is remembered
+  for each workspace.
 - **Side chat.** Select code, then right-click → "Discuss Selection with Claude" (`⌥⌘L`). A chat
   opens beside the editor with the selection attached, together with any findings that touch
   those lines. Findings can also be sent to the chat from the panel or from a highlight's hover.

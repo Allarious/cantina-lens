@@ -26,6 +26,8 @@ const API_KEY_SECRET = 'cantinaLens.apiKey';
 const VIEW_ID = 'cantinaLens.findings';
 /** workspaceState key: whether highlights are shown in this workspace, kept across window reloads. */
 const HIGHLIGHTS_STATE_KEY = 'cantinaLens.highlightsOn';
+/** workspaceState key: whether rejected, duplicate, spam and withdrawn findings are hidden here. */
+const HIDE_CLOSED_STATE_KEY = 'cantinaLens.hideClosed';
 
 export interface CantinaLensApi {
   store: FindingsStore;
@@ -35,8 +37,8 @@ export interface CantinaLensApi {
   chat(): ChatPanel | undefined;
   /** The highlights choice stored for this workspace, or undefined when none was made yet. */
   savedHighlights(): boolean | undefined;
-  /** The Findings panel's description and the status bar tooltip, as shown now. */
-  chrome(): { description: string | undefined; statusTooltip: string };
+  /** The Findings panel's description and the status bar item, as shown now. */
+  chrome(): { description: string | undefined; statusText: string; statusTooltip: string };
   /**
    * The browser import with its user interaction supplied by the caller. Without `repository` it
    * uses the loaded findings' repository, and asks only when that is not known.
@@ -47,6 +49,8 @@ export interface CantinaLensApi {
 
 export async function activate(context: vscode.ExtensionContext): Promise<CantinaLensApi> {
   const store = new FindingsStore();
+  // Set before anything is loaded, so hidden findings never flash up on a reload.
+  store.setHideClosed(context.workspaceState.get<boolean>(HIDE_CLOSED_STATE_KEY) === true);
   // Someone who hid the highlights in this workspace should not have them come back on reload.
   const highlights = new Highlights(store, context.workspaceState.get<boolean>(HIGHLIGHTS_STATE_KEY) !== false);
   const tree = new FindingsTree(store);
@@ -77,10 +81,14 @@ export async function activate(context: vscode.ExtensionContext): Promise<Cantin
 
   const updateChrome = (): void => {
     const count = store.findings.length;
+    const hidden = store.hiddenCount;
     void vscode.commands.executeCommand('setContext', 'cantinaLens.highlightsOn', highlights.enabled);
+    void vscode.commands.executeCommand('setContext', 'cantinaLens.closedHidden', store.hidesClosed);
+    // Everything loaded is hidden: the panel says so instead of "No findings loaded".
+    void vscode.commands.executeCommand('setContext', 'cantinaLens.allHidden', count === 0 && hidden > 0);
     view.badge = count ? { value: count, tooltip: `${count} Cantina findings` } : undefined;
     const age = store.importedAt ? importedAgo(store.importedAt, new Date()) : '';
-    view.description = [store.origin, age].filter(Boolean).join(' · ') || undefined;
+    view.description = [store.origin, age, hidden ? `${hidden} closed hidden` : ''].filter(Boolean).join(' · ') || undefined;
     if (count === 0) {
       status.hide();
       return;
@@ -90,6 +98,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<Cantin
       (highlights.enabled
         ? `${count} Cantina findings highlighted. Click to hide.`
         : `${count} Cantina findings loaded, highlights hidden. Click to show.`) +
+      (hidden ? `\n${hidden} rejected, duplicate, spam or withdrawn findings hidden.` : '') +
       (store.importedAt ? `\nImported ${store.importedAt.toLocaleString()} (${age.replace(/^imported /, '')}).` : '');
     status.show();
   };
@@ -460,6 +469,12 @@ export async function activate(context: vscode.ExtensionContext): Promise<Cantin
   register('cantinaLens.toggleHighlights', () => highlights.setEnabled(!highlights.enabled));
   register('cantinaLens.hideHighlights', () => highlights.setEnabled(false));
   register('cantinaLens.showHighlights', () => highlights.setEnabled(true));
+  const hideClosed = (hide: boolean): void => {
+    store.setHideClosed(hide);
+    void context.workspaceState.update(HIDE_CLOSED_STATE_KEY, hide);
+  };
+  register('cantinaLens.hideClosed', () => hideClosed(true));
+  register('cantinaLens.showClosed', () => hideClosed(false));
   register('cantinaLens.connect', connect);
   register('cantinaLens.importFromBrowser', () => runImport(browserUi));
   register('cantinaLens.importFromOtherRepository', () => runImport(browserUi, undefined, true));
@@ -495,7 +510,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<Cantin
     reload,
     chat: () => ChatPanel.current,
     savedHighlights: () => context.workspaceState.get<boolean>(HIGHLIGHTS_STATE_KEY),
-    chrome: () => ({ description: view.description, statusTooltip: String(status.tooltip ?? '') }),
+    chrome: () => ({ description: view.description, statusText: status.text, statusTooltip: String(status.tooltip ?? '') }),
     importFromBrowser: runImport,
   };
 }

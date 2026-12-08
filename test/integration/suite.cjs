@@ -346,6 +346,54 @@ async function main(step) {
     assert.ok(commands.includes('cantinaLens.importFromOtherRepository'), 'the other-repository command is registered');
   });
 
+  await step('rejected, duplicate, spam and withdrawn findings can be hidden from the panel and the code', async () => {
+    const file = path.join(workspace, '.cantina/findings.json');
+    const sample = (id, number, status, start) => ({
+      id,
+      number,
+      title: `Sample ${number}`,
+      status,
+      severity: 'high',
+      labels: [],
+      relatedFiles: [{ path: 'src/Vault.sol', lines: { start, end: start } }],
+    });
+    const findings = [
+      sample('c1', 1, 'rejected', 20),
+      sample('c2', 2, 'Duplicate', 21),
+      sample('c3', 3, 'withdrawn', 22),
+      sample('c4', 4, 'confirmed', 25),
+    ];
+    fs.writeFileSync(file, JSON.stringify({ findings }));
+    await until(() => api.store.get('c4') !== undefined, 'the watcher to reload the file');
+    assert.equal(api.store.hidesClosed, false, 'nothing is hidden until asked');
+    assert.equal(api.store.findings.length, 4);
+
+    await vscode.commands.executeCommand('cantinaLens.hideClosed');
+    assert.equal(api.store.hidesClosed, true);
+    assert.deepEqual(api.store.findings.map((f) => f.id), ['c4']);
+    assert.deepEqual(Object.keys(anchors()), ['4'], 'only the open finding is highlighted');
+    const [high] = api.tree.getChildren();
+    assert.equal(api.tree.getTreeItem(high).description, '1');
+    assert.equal(api.chrome().description, '.cantina/findings.json · 3 closed hidden');
+    assert.equal(api.chrome().statusText, '$(eye) Cantina 1');
+    assert.match(api.chrome().statusTooltip, /\n3 rejected, duplicate, spam or withdrawn findings hidden\.$/);
+
+    // The choice holds when the file is reloaded.
+    fs.writeFileSync(file, JSON.stringify({ findings: findings.slice(0, 3) }));
+    await until(() => api.store.get('c4') === undefined, 'the watcher to reload the file');
+    assert.equal(api.store.findings.length, 0);
+    assert.equal(api.store.hiddenCount, 3);
+    assert.equal(api.tree.getChildren().length, 0);
+
+    await vscode.commands.executeCommand('cantinaLens.showClosed');
+    assert.equal(api.store.hidesClosed, false);
+    assert.equal(api.store.findings.length, 3);
+    assert.equal(api.chrome().description, '.cantina/findings.json');
+    // The restart check that follows the suite needs a finding that stays shown.
+    fs.writeFileSync(file, JSON.stringify({ findings }));
+    await until(() => api.store.get('c4') !== undefined, 'the watcher to reload the file');
+  });
+
   await vscode.commands.executeCommand('workbench.action.closeAllEditors');
 }
 

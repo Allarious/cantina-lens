@@ -9,6 +9,7 @@ import { parseFindingList } from '../src/findings/parse.ts';
 import { CantinaApiError, extractRepositoryId, fetchFindings } from '../src/findings/source.ts';
 import type { FetchLike } from '../src/findings/source.ts';
 import { FindingsStore } from '../src/findings/store.ts';
+import { isClosed } from '../src/findings/types.ts';
 
 const fixture = (name: string): string =>
   readFileSync(new URL(`./fixtures/${name}`, import.meta.url), 'utf8');
@@ -116,6 +117,40 @@ test('the store finds findings by file and notifies listeners', () => {
   stop();
   store.set([], '');
   assert.equal(calls, 1);
+});
+
+test('the store can hide rejected, duplicate, spam and withdrawn findings', () => {
+  const store = new FindingsStore();
+  const statuses = ['rejected', 'Duplicate', 'spam', 'withdrawn', 'acknowledged'];
+  // The sample's findings with other statuses; finding 5 keeps "fixed", which is not closed.
+  const findings = parseFindingList(sample).findings.map((finding, i) =>
+    i < 4 ? { ...finding, status: statuses[i]!.toLowerCase() } : finding,
+  );
+  assert.deepEqual(findings.map(isClosed), [true, true, true, true, false]);
+  assert.equal(isClosed({ ...findings[4]!, status: 'not a duplicate' }), false);
+  store.set(findings, 'sample');
+  assert.equal(store.hiddenCount, 0);
+
+  let calls = 0;
+  store.onChange(() => calls++);
+  store.setHideClosed(true);
+  assert.equal(calls, 1);
+  assert.deepEqual(store.findings.map((f) => f.number), [5]);
+  assert.equal(store.hiddenCount, 4);
+  // Hidden findings are not highlighted, but a link to one still resolves.
+  assert.deepEqual(store.forPath('src/Vault.sol').map((m) => m.finding.number), [5]);
+  assert.equal(store.forPath('src/Oracle.sol').length, 0);
+  assert.equal(store.get('0b9f3c1e-6c0e-4a43-9a52-1f6f0d6a1a01')!.number, 1);
+  store.setHideClosed(true);
+  assert.equal(calls, 1, 'no change, no notification');
+
+  // The choice applies to findings loaded later too.
+  store.set(findings.slice(0, 2), 'sample');
+  assert.equal(store.findings.length, 0);
+  assert.equal(store.hiddenCount, 2);
+  store.setHideClosed(false);
+  assert.equal(store.findings.length, 2);
+  assert.equal(store.hiddenCount, 0);
 });
 
 const REPO = '27a8ef5c-1b2d-4c3e-9f4a-5b6c7d8e9f00';
