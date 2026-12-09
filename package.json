@@ -2,7 +2,7 @@
   "name": "cantina-lens",
   "displayName": "Cantina Lens",
   "description": "See Cantina findings on the code they affect, and discuss selected code with Claude in a side chat.",
-  "version": "0.1.8",
+  "version": "0.1.9",
   "publisher": "local-dev",
   "private": true,
   "license": "UNLICENSED",
@@ -176,6 +176,18 @@
         "category": "Cantina Lens"
       },
       {
+        "command": "cantinaLens.nextFinding",
+        "title": "Go to Next Finding in File",
+        "category": "Cantina Lens",
+        "icon": "$(arrow-down)"
+      },
+      {
+        "command": "cantinaLens.previousFinding",
+        "title": "Go to Previous Finding in File",
+        "category": "Cantina Lens",
+        "icon": "$(arrow-up)"
+      },
+      {
         "command": "cantinaLens.revealFinding",
         "title": "Show Finding in List",
         "category": "Cantina Lens"
@@ -296,6 +308,18 @@
         "command": "cantinaLens.discussSelection",
         "key": "ctrl+alt+l",
         "mac": "cmd+alt+l",
+        "when": "editorTextFocus"
+      },
+      {
+        "command": "cantinaLens.nextFinding",
+        "key": "alt+f11",
+        "mac": "ctrl+alt+]",
+        "when": "editorTextFocus"
+      },
+      {
+        "command": "cantinaLens.previousFinding",
+        "key": "shift+alt+f11",
+        "mac": "ctrl+alt+[",
         "when": "editorTextFocus"
       }
     ],

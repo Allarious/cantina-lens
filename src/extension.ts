@@ -11,6 +11,7 @@ import { Highlights } from './findings/highlights.ts';
 import { importFromBrowser } from './findings/importer.ts';
 import type { ImportUi } from './findings/importer.ts';
 import { normalizePath } from './findings/match.ts';
+import { step } from './findings/navigate.ts';
 import { parseFindingList } from './findings/parse.ts';
 import { extractRepositoryId, fetchFindings } from './findings/source.ts';
 import { FindingsStore } from './findings/store.ts';
@@ -288,6 +289,39 @@ export async function activate(context: vscode.ExtensionContext): Promise<Cantin
   };
 
   /**
+   * Moves the cursor to the next (or previous) finding in the open file, as F8 does for
+   * problems. Works with the highlights hidden too: the findings are still located.
+   */
+  const goToFinding = (direction: 1 | -1): void => {
+    const editor = vscode.window.activeTextEditor;
+    if (!editor) {
+      void vscode.window.showInformationMessage('Cantina Lens: open a file to move between its findings.');
+      return;
+    }
+    const located = highlights.locatedIn(editor.document);
+    const next = step(
+      located.map((item) => item.range.start.line),
+      editor.selection.active.line,
+      direction,
+    );
+    if (!next) {
+      void vscode.window.setStatusBarMessage('Cantina Lens: no findings in this file.', 4000);
+      return;
+    }
+    const at = new vscode.Position(next.line, 0);
+    editor.selection = new vscode.Selection(at, at);
+    const range = located.find((item) => item.range.start.line === next.line)?.range ?? new vscode.Range(at, at);
+    editor.revealRange(range, vscode.TextEditorRevealType.InCenterIfOutsideViewport);
+    // A count, not the finding's title: the title is someone else's text, and the status bar
+    // would read "$(…)" in it as an icon.
+    const end = direction === 1 ? 'first' : 'last';
+    void vscode.window.setStatusBarMessage(
+      `Cantina Lens: finding ${next.position} of ${next.total} in this file${next.wrapped && next.total > 1 ? ` (back to the ${end})` : ''}`,
+      4000,
+    );
+  };
+
+  /**
    * Opens the side chat with the selection attached. `tutor` also switches the chat to tutor
    * mode; without it the chat stays in the mode it is in, so more code can be added to a
    * tutoring session with the ordinary command.
@@ -485,6 +519,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<Cantin
   });
   register('cantinaLens.pickFindingsFile', pickFindingsFile);
   register('cantinaLens.openLocation', openLocation);
+  register('cantinaLens.nextFinding', () => goToFinding(1));
+  register('cantinaLens.previousFinding', () => goToFinding(-1));
   register('cantinaLens.revealFinding', async (arg: unknown) => {
     const finding = findingOf(arg);
     const node = finding && tree.nodeFor(finding.id);

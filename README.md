@@ -11,6 +11,11 @@ with Claude about the code you select.
   hover. Toggle them with the eye button in the panel, the status bar item, or
   "Cantina Lens: Toggle Finding Highlights". The choice is remembered for each workspace, so
   highlights you hid stay hidden when the window is reloaded or reopened.
+- **Next and previous finding.** "Go to Next Finding in File" (`⌃⌥]`, or `Alt+F11` on Windows
+  and Linux) moves the cursor to the next finding below it in the open file, and "Go to Previous
+  Finding in File" (`⌃⌥[`, or `Shift+Alt+F11`) to the one above, much as F8 steps through
+  problems. Both wrap round at the end of the file, and the status bar says "finding 2 of 4".
+  They work with the highlights hidden too.
 - **Hide closed findings.** "Hide Rejected, Duplicate, Spam and Withdrawn Findings" (in the
   panel's `…` menu, or the command palette) takes those findings out of the list and the
   highlights, so only the ones still in play remain. The panel's title says how many are hidden

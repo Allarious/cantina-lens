@@ -96,6 +96,54 @@ async function main(step) {
     assert.deepEqual(anchors()[1], [17, 22, 'exact']);
   });
 
+  await step('next and previous finding step through the file and wrap round', async () => {
+    const line = () => vscode.window.activeTextEditor.selection.active.line;
+    editor.selection = new vscode.Selection(0, 0, 0, 0);
+    const forward = [];
+    for (let i = 0; i < 5; i++) {
+      await vscode.commands.executeCommand('cantinaLens.nextFinding');
+      forward.push(line());
+    }
+    assert.deepEqual(forward, [4, 17, 24, 30, 4]);
+    await vscode.commands.executeCommand('cantinaLens.previousFinding');
+    assert.equal(line(), 30, 'back past the first goes to the last');
+    await vscode.commands.executeCommand('cantinaLens.previousFinding');
+    assert.equal(line(), 24);
+    // The highlights being hidden does not stop it.
+    await vscode.commands.executeCommand('cantinaLens.hideHighlights');
+    await vscode.commands.executeCommand('cantinaLens.nextFinding');
+    assert.equal(line(), 30);
+    await vscode.commands.executeCommand('cantinaLens.showHighlights');
+  });
+
+  await step('the keys for next and previous finding are not taken by VS Code itself', async () => {
+    const mine = extension.packageJSON.contributes.keybindings.filter((binding) =>
+      ['cantinaLens.nextFinding', 'cantinaLens.previousFinding'].includes(binding.command),
+    );
+    assert.equal(mine.length, 2);
+    await vscode.commands.executeCommand('workbench.action.openDefaultKeybindingsFile');
+    await until(() => vscode.window.activeTextEditor?.document.getText().includes('"command"'), 'the default keybindings');
+    const text = vscode.window.activeTextEditor.document.getText();
+    // "shift+alt+f9" and "alt+shift+f9" are the same key.
+    const normal = (key) =>
+      key
+        .toLowerCase()
+        .split(' ')
+        .map((chord) => chord.split('+').sort().join('+'))
+        .join(' ');
+    const taken = new Map();
+    for (const [, key, command] of text.matchAll(/"key":\s*"([^"]+)",\s*"command":\s*"([^"]+)"/g)) {
+      if (!command.startsWith('cantinaLens.')) taken.set(normal(key), command);
+    }
+    assert.ok(taken.size > 100, 'the default keybindings were read');
+    for (const binding of mine) {
+      const key = normal(process.platform === 'darwin' && binding.mac ? binding.mac : binding.key);
+      assert.equal(taken.get(key), undefined, `${key} for ${binding.command}`);
+    }
+    await vscode.commands.executeCommand('workbench.action.closeActiveEditor');
+    editor = await vscode.window.showTextDocument(editor.document);
+  });
+
   let chat;
   await step('discussing a selection attaches the code and the findings that touch it', async () => {
     editor = await vscode.window.showTextDocument(editor.document);

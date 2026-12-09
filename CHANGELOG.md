@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.9 (2026-12-09)
+
+- New: step through the findings in the open file with "Go to Next Finding in File" (`⌃⌥]`, or
+  `Alt+F11` on Windows and Linux) and "Go to Previous Finding in File" (`⌃⌥[`, or
+  `Shift+Alt+F11`). They wrap round at the end of the file, and the status bar says which
+  finding of how many you are on.
+
 ## 0.1.8 (2026-12-08)
 
 - New: hide findings that are rejected, duplicate, spam or withdrawn, from the panel's `…` menu
