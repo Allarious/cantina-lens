@@ -43,6 +43,16 @@ async function main(step) {
     assert.equal(item.label, '#1 withdraw() sends ETH before updating the balance (reentrancy)');
     assert.equal(item.description, 'confirmed');
     assert.equal(item.command.command, 'cantinaLens.openLocation');
+    // The tooltip adds the reporter, the labels and the start of the description. It is a
+    // plain string, so the description's markdown cannot turn into links or formatting.
+    assert.equal(typeof item.tooltip, 'string');
+    assert.deepEqual(item.tooltip.split('\n'), [
+      '#1 withdraw() sends ETH before updating the balance (reentrancy)',
+      'High · confirmed · reported by sample-researcher',
+      'Labels: reentrancy',
+      'withdraw performs the external call before it decreases balances[msg.sender]. A contract caller can re-enter withdraw from its receive hook and drain the vault. Recommendation: update the balance before the call, or add a reentrancy guard.',
+      'src/Vault.sol:18-23',
+    ]);
     // A finding with two locations lists both.
     const [critical] = api.tree.getChildren(groups[0]);
     assert.deepEqual(

@@ -2,6 +2,7 @@
 
 import * as vscode from 'vscode';
 import type { FindingsStore } from './store.ts';
+import { findingTooltip } from './summary.ts';
 import { SEVERITIES, SEVERITY_LABEL, findingLabel, locationLabel } from './types.ts';
 import type { Finding, Severity } from './types.ts';
 
@@ -111,14 +112,10 @@ export class FindingsTree implements vscode.TreeDataProvider<Node> {
       item.id = `finding:${finding.id}`;
       item.description = finding.status.replace(/_/g, ' ');
       item.contextValue = this.hasWebLinks && finding.number !== null ? 'finding.linked' : 'finding';
-      // The title and description were written by someone else: plain text only.
-      const tooltip = new vscode.MarkdownString();
-      tooltip.appendText(
-        `${findingLabel(finding)}\n${SEVERITY_LABEL[finding.severity]} · ${finding.status}` +
-          (finding.createdBy ? ` · ${finding.createdBy}` : '') +
-          (files.length ? `\n${files.map(locationLabel).join('\n')}` : '\nNo code location'),
-      );
-      item.tooltip = tooltip;
+      // Everything in the tooltip was written by someone else, so it is a plain string: VS Code
+      // shows that as text, where markdown, links and HTML in a finding stay inert. (Plain text
+      // also wraps; MarkdownString.appendText would turn every space into a non-breaking one.)
+      item.tooltip = findingTooltip(finding);
       if (files.length > 0) {
         item.command = {
           command: 'cantinaLens.openLocation',

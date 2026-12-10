@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.10 (2026-12-10)
+
+- Rest the pointer on a finding in the panel to see who reported it, its labels and the start
+  of its description, as well as its severity, status and code locations. Handy for deciding
+  which finding to open. The text is shown as plain text, never as links or formatting.
+
 ## 0.1.9 (2026-12-09)
 
 - New: step through the findings in the open file with "Go to Next Finding in File" (`⌃⌥]`, or

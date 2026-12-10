@@ -6,7 +6,9 @@ with Claude about the code you select.
 ## What it does
 
 - **Findings panel.** A "Cantina Lens" icon in the activity bar lists the repository's findings by
-  severity. Clicking a finding opens the file at the affected lines.
+  severity. Clicking a finding opens the file at the affected lines. Rest the pointer on a
+  finding to read who reported it, its labels and the start of its description without opening
+  anything.
 - **Highlights.** The affected lines are tinted by severity in the editor, with the finding on
   hover. Toggle them with the eye button in the panel, the status bar item, or
   "Cantina Lens: Toggle Finding Highlights". The choice is remembered for each workspace, so
