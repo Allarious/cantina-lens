@@ -14,6 +14,7 @@ import { normalizePath } from './findings/match.ts';
 import { step } from './findings/navigate.ts';
 import { parseFindingList } from './findings/parse.ts';
 import { extractRepositoryId, fetchFindings } from './findings/source.ts';
+import { statusSummary, statusText } from './findings/statusBar.ts';
 import { FindingsStore } from './findings/store.ts';
 import { FindingsTree } from './findings/tree.ts';
 import type { Node } from './findings/tree.ts';
@@ -94,11 +95,13 @@ export async function activate(context: vscode.ExtensionContext): Promise<Cantin
       status.hide();
       return;
     }
-    status.text = `$(${highlights.enabled ? 'eye' : 'eye-closed'}) Cantina ${count}`;
+    // Counted by finding, not by place: a finding reported at two places in the file is one.
+    const editor = vscode.window.activeTextEditor;
+    const inFile = editor ? new Set(highlights.locatedIn(editor.document).map((item) => item.finding.id)).size : 0;
+    const input = { highlightsOn: highlights.enabled, count, inFile };
+    status.text = statusText(input);
     status.tooltip =
-      (highlights.enabled
-        ? `${count} Cantina findings highlighted. Click to hide.`
-        : `${count} Cantina findings loaded, highlights hidden. Click to show.`) +
+      statusSummary(input) +
       (hidden ? `\n${hidden} rejected, duplicate, spam or withdrawn findings hidden.` : '') +
       (store.importedAt ? `\nImported ${store.importedAt.toLocaleString()} (${age.replace(/^imported /, '')}).` : '');
     status.show();
@@ -110,6 +113,9 @@ export async function activate(context: vscode.ExtensionContext): Promise<Cantin
   }, 5 * 60_000);
   context.subscriptions.push({ dispose: () => clearInterval(ageTimer) });
   context.subscriptions.push(
+    // The count for "this file" follows the editor in front, and the code as it is edited.
+    vscode.window.onDidChangeActiveTextEditor(updateChrome),
+    highlights.onDidRefresh(updateChrome),
     highlights.onDidToggle(updateChrome),
     highlights.onDidToggle((on) => void context.workspaceState.update(HIGHLIGHTS_STATE_KEY, on)),
   );

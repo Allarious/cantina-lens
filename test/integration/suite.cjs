@@ -99,6 +99,30 @@ async function main(step) {
     assert.equal(api.savedHighlights(), true, 'showing again is remembered too');
   });
 
+  await step('the status bar says how many findings are in the file in front', async () => {
+    assert.equal(api.chrome().statusText, '$(eye) Cantina 5 · 4 in file');
+    assert.match(api.chrome().statusTooltip, /\n4 of them are in this file\./);
+
+    // A finding reported at two places in a file is counted once.
+    const oracle = vscode.Uri.file(path.join(workspace, 'src/Oracle.sol'));
+    await vscode.window.showTextDocument(oracle);
+    await until(() => api.chrome().statusText === '$(eye) Cantina 5 · 1 in file', 'the count for Oracle.sol');
+
+    // A file with no findings shows the total alone.
+    const blank = await vscode.workspace.openTextDocument({ content: 'nothing reported here' });
+    await vscode.window.showTextDocument(blank);
+    await until(() => api.chrome().statusText === '$(eye) Cantina 5', 'the total alone');
+    assert.doesNotMatch(api.chrome().statusTooltip, /in this file/);
+    await vscode.commands.executeCommand('workbench.action.revertAndCloseActiveEditor');
+
+    // Back on the first file the count returns, and it stays when the highlights are hidden.
+    editor = await vscode.window.showTextDocument(editor.document);
+    await until(() => api.chrome().statusText === '$(eye) Cantina 5 · 4 in file', 'the count for Vault.sol');
+    api.highlights.setEnabled(false);
+    assert.equal(api.chrome().statusText, '$(eye-closed) Cantina 5 · 4 in file');
+    api.highlights.setEnabled(true);
+  });
+
   await step('highlights follow the code while it is edited', async () => {
     await editor.edit((edit) => edit.insert(new vscode.Position(0, 0), '// one\n// two\n'));
     assert.deepEqual(anchors()[1], [19, 24, 'moved']);

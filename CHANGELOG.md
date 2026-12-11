@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.11 (2026-12-11)
+
+- The status bar item says how many findings are in the file you are reading, next to the
+  total: "Cantina 12 · 2 in file". It follows the editor in front and the code as you edit it,
+  and a file with no findings shows the total alone.
+
 ## 0.1.10 (2026-12-10)
 
 - Rest the pointer on a finding in the panel to see who reported it, its labels and the start

@@ -42,6 +42,9 @@ export class Highlights implements vscode.Disposable {
   private pending: ReturnType<typeof setTimeout> | undefined;
   private readonly changed = new vscode.EventEmitter<boolean>();
   readonly onDidToggle = this.changed.event;
+  private readonly refreshed = new vscode.EventEmitter<void>();
+  /** Fires when the findings may sit somewhere else than before: new findings, edited code, other editors. */
+  readonly onDidRefresh = this.refreshed.event;
   private readonly store: FindingsStore;
 
   /** `enabled` is the starting state, so a choice remembered from an earlier session applies at once. */
@@ -131,6 +134,7 @@ export class Highlights implements vscode.Disposable {
 
   refreshAll(): void {
     for (const editor of vscode.window.visibleTextEditors) this.refresh(editor);
+    this.refreshed.fire();
   }
 
   private refresh(editor: vscode.TextEditor): void {
@@ -150,6 +154,7 @@ export class Highlights implements vscode.Disposable {
     this.stale.dispose();
     for (const subscription of this.subscriptions) subscription.dispose();
     this.changed.dispose();
+    this.refreshed.dispose();
   }
 }
 

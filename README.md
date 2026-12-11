@@ -18,6 +18,9 @@ with Claude about the code you select.
   Finding in File" (`⌃⌥[`, or `Shift+Alt+F11`) to the one above, much as F8 steps through
   problems. Both wrap round at the end of the file, and the status bar says "finding 2 of 4".
   They work with the highlights hidden too.
+- **Findings in this file.** The status bar item shows the number of findings loaded and, when
+  the file in front has some, how many of them are in it: "Cantina 12 · 2 in file". A finding
+  reported at several places in the file counts once.
 - **Hide closed findings.** "Hide Rejected, Duplicate, Spam and Withdrawn Findings" (in the
   panel's `…` menu, or the command palette) takes those findings out of the list and the
   highlights, so only the ones still in play remain. The panel's title says how many are hidden
