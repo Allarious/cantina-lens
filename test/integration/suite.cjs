@@ -272,6 +272,37 @@ async function main(step) {
     await until(() => chat.rendered === 0, 'an empty chat');
   });
 
+  await step('Copy Finding as Markdown puts the finding on the clipboard', async () => {
+    const before = await vscode.env.clipboard.readText();
+    try {
+      await vscode.commands.executeCommand('cantinaLens.copyFinding', ID(4));
+      const lines = (await vscode.env.clipboard.readText()).split('\n');
+      assert.deepEqual(lines.slice(0, 6), [
+        '## #4 Oracle price can be pushed by anyone and is read without a staleness check',
+        '',
+        '- **Severity:** Critical',
+        '- **Status:** new',
+        '- **Reported by:** sample-researcher',
+        '- **Code:** `src/Oracle.sol:9-12`, `src/Oracle.sol:14-16`',
+      ]);
+      assert.equal(lines.at(-2), '`push` is unrestricted and `read` returns `price` without looking at `updatedAt`.');
+      // The tree node the right-click menu passes works as well as an id.
+      await vscode.env.clipboard.writeText('');
+      await vscode.commands.executeCommand('cantinaLens.copyFinding', api.tree.nodeFor(ID(1)));
+      assert.match(await vscode.env.clipboard.readText(), /^## #1 withdraw\(\) sends ETH/);
+      // An unknown finding copies nothing.
+      await vscode.env.clipboard.writeText('untouched');
+      await vscode.commands.executeCommand('cantinaLens.copyFinding', 'no-such-finding');
+      assert.equal(await vscode.env.clipboard.readText(), 'untouched');
+    } finally {
+      await vscode.env.clipboard.writeText(before);
+    }
+    // It is on the finding's right-click menu, and not in the command palette, where it would have no finding.
+    const menus = vscode.extensions.getExtension('local-dev.cantina-lens').packageJSON.contributes.menus;
+    assert.ok(menus['view/item/context'].some((entry) => entry.command === 'cantinaLens.copyFinding' && !entry.group.startsWith('inline')));
+    assert.ok(menus.commandPalette.some((entry) => entry.command === 'cantinaLens.copyFinding' && entry.when === 'false'));
+  });
+
   await step('Teach Me This Code switches the chat to tutor mode, and each message says which mode it is in', async () => {
     // The CLI keeps a conversation's first system prompt, so the prompt is the same in both
     // modes and it is the message that carries the mode.
@@ -450,6 +481,9 @@ async function main(step) {
     assert.equal(api.store.hidesClosed, false, 'nothing is hidden until asked');
     assert.equal(api.store.findings.length, 4);
 
+    // Put Vault.sol in front, so the status bar's count for the file does not depend on whether
+    // the chat or the editor happens to have the focus (a window in the background never gets it).
+    editor = await vscode.window.showTextDocument(editor.document);
     await vscode.commands.executeCommand('cantinaLens.hideClosed');
     assert.equal(api.store.hidesClosed, true);
     assert.deepEqual(api.store.findings.map((f) => f.id), ['c4']);
@@ -457,7 +491,7 @@ async function main(step) {
     const [high] = api.tree.getChildren();
     assert.equal(api.tree.getTreeItem(high).description, '1');
     assert.equal(api.chrome().description, '.cantina/findings.json · 3 closed hidden');
-    assert.equal(api.chrome().statusText, '$(eye) Cantina 1');
+    assert.equal(api.chrome().statusText, '$(eye) Cantina 1 · 1 in file');
     assert.match(api.chrome().statusTooltip, /\n3 rejected, duplicate, spam or withdrawn findings hidden\.$/);
 
     // The choice holds when the file is reloaded.

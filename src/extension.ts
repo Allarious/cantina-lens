@@ -7,6 +7,7 @@ import { ChatPanel } from './claude/chatPanel.ts';
 import type { ChatSettings } from './claude/chatPanel.ts';
 import type { Attachment, ChatMode } from './claude/prompt.ts';
 import { importedAgo, parseImportedAt } from './findings/age.ts';
+import { findingMarkdown } from './findings/copy.ts';
 import { Highlights } from './findings/highlights.ts';
 import { importFromBrowser } from './findings/importer.ts';
 import type { ImportUi } from './findings/importer.ts';
@@ -407,10 +408,27 @@ export async function activate(context: vscode.ExtensionContext): Promise<Cantin
     await reload();
   };
 
+  /** The finding's page on Cantina, when the repository is known and the finding is numbered. */
+  const webUrl = (finding: Finding): string | undefined =>
+    finding.number === null || !repositoryId
+      ? undefined
+      : `${baseUrl()}/code/${repositoryId}/findings/${finding.number}`;
+
   const openOnCantina = (arg: unknown): void => {
     const finding = findingOf(arg);
-    if (!finding || finding.number === null || !repositoryId) return;
-    void vscode.env.openExternal(vscode.Uri.parse(`${baseUrl()}/code/${repositoryId}/findings/${finding.number}`));
+    const url = finding && webUrl(finding);
+    if (url) void vscode.env.openExternal(vscode.Uri.parse(url));
+  };
+
+  /** Writes to the clipboard only, and only when asked: the clipboard is never read here. */
+  const copyFinding = async (arg: unknown): Promise<void> => {
+    const finding = findingOf(arg);
+    if (!finding) return;
+    await vscode.env.clipboard.writeText(findingMarkdown(finding, webUrl(finding)));
+    vscode.window.setStatusBarMessage(
+      finding.number === null ? 'Copied the finding as Markdown' : `Copied finding #${finding.number} as Markdown`,
+      3000,
+    );
   };
 
   /**
@@ -539,6 +557,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<Cantin
     if (finding) openChat().attach([{ kind: 'finding', finding }]);
   });
   register('cantinaLens.openOnCantina', openOnCantina);
+  register('cantinaLens.copyFinding', copyFinding);
   register('cantinaLens.openChat', openChat);
   register('cantinaLens.newChat', () => openChat().reset());
 

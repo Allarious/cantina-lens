@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.12 (2026-12-14)
+
+- New: right-click a finding in the panel and choose "Copy Finding as Markdown" to copy its
+  title, severity, status, reporter, labels, code locations and description, ready to paste
+  into notes or a report draft. The link to the finding on Cantina is included when the
+  repository is known.
+
 ## 0.1.11 (2026-12-11)
 
 - The status bar item says how many findings are in the file you are reading, next to the
