@@ -62,6 +62,38 @@ async function main(step) {
     await vscode.commands.executeCommand('cantinaLens.revealFinding', ID(1));
   });
 
+  await step('the panel can list the findings by file instead of by severity', async () => {
+    assert.equal(api.tree.groupBy, 'severity', 'by severity until asked');
+    await vscode.commands.executeCommand('cantinaLens.groupByFile');
+    assert.equal(api.tree.groupBy, 'file');
+    const label = (node) => api.tree.getTreeItem(node).label;
+    const files = api.tree.getChildren();
+    assert.deepEqual(
+      files.map((file) => [label(file), api.tree.getTreeItem(file).description]),
+      [['src/Oracle.sol', '1'], ['src/Vault.sol', '4']],
+    );
+    // Within a file the findings follow the code from top to bottom.
+    const inVault = api.tree.getChildren(files[1]);
+    assert.deepEqual(inVault.map((node) => label(node).slice(0, 2)), ['#5', '#2', '#1', '#3']);
+    const item = api.tree.getTreeItem(inVault[2]);
+    assert.equal(item.description, 'confirmed');
+    assert.equal(item.iconPath.color.id, 'charts.red', 'a finding shows its severity colour, as its heading no longer does');
+    assert.deepEqual(item.command.arguments, [ID(1), 0]);
+    // Every node finds its way back to the root, which is what revealing a finding relies on.
+    assert.equal(api.tree.getParent(inVault[2]), files[1]);
+    const [inOracle] = api.tree.getChildren(files[0]);
+    const places = api.tree.getChildren(inOracle);
+    assert.deepEqual(places.map(label), ['src/Oracle.sol:9-12', 'src/Oracle.sol:14-16']);
+    assert.equal(api.tree.getParent(places[1]), inOracle);
+    const ids = [...files, ...inVault, inOracle, ...places].map((node) => api.tree.getTreeItem(node).id);
+    assert.equal(new Set(ids).size, ids.length, 'no two rows share an id');
+    await vscode.commands.executeCommand('cantinaLens.revealFinding', ID(1));
+
+    await vscode.commands.executeCommand('cantinaLens.groupBySeverity');
+    assert.equal(api.tree.groupBy, 'severity');
+    assert.deepEqual(api.tree.getChildren().map(label), ['Critical', 'High', 'Medium', 'Low', 'Informational']);
+  });
+
   let editor;
   await step('opens a finding at the code, following it to where it moved', async () => {
     await vscode.commands.executeCommand('cantinaLens.openLocation', ID(2), 0);

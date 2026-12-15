@@ -2,8 +2,9 @@
 //
 // VS Code keeps no storage while it runs extension tests, so suite.cjs cannot see this. This
 // helper is loaded next to the extension in two ordinary launches of the same workspace and
-// profile (see launch.mjs): "remember" hides the highlights and the closed findings and quits,
-// "recall" checks that they are still hidden. It does nothing unless launch.mjs started the window.
+// profile (see launch.mjs): "remember" hides the highlights and the closed findings, groups the
+// panel by file and quits, "recall" checks that all three choices held. It does nothing unless
+// launch.mjs started the window.
 
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -31,6 +32,10 @@ exports.activate = async function activate() {
       await vscode.commands.executeCommand('cantinaLens.hideClosed');
       assert.equal(api.store.hidesClosed, true);
       passed.push('hiding closed findings is stored when the window closes');
+      assert.equal(api.tree.groupBy, 'severity', 'the panel is grouped by severity in a workspace with no stored choice');
+      await vscode.commands.executeCommand('cantinaLens.groupByFile');
+      assert.equal(api.tree.groupBy, 'file');
+      passed.push('grouping the panel by file is stored when the window closes');
     } else {
       assert.equal(api.savedHighlights(), false, 'the stored choice survived the restart');
       assert.equal(api.highlights.enabled, false, 'and it is applied when the extension starts');
@@ -41,6 +46,10 @@ exports.activate = async function activate() {
       await vscode.commands.executeCommand('cantinaLens.showClosed');
       assert.equal(api.store.hidesClosed, false);
       passed.push('closed findings hidden before a restart are still hidden after it');
+      assert.equal(api.tree.groupBy, 'file', 'the panel is still grouped by file after the restart');
+      await vscode.commands.executeCommand('cantinaLens.groupBySeverity');
+      assert.equal(api.tree.groupBy, 'severity');
+      passed.push('a panel grouped by file before a restart is still grouped by file after it');
     }
   } catch (err) {
     failure = String((err && err.stack) || err);

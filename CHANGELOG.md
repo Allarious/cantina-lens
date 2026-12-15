@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.13 (2026-12-15)
+
+- New: list the findings by file instead of by severity. Choose "Group Findings by File" in the
+  panel's `…` menu or the command palette: each file shows its findings in the order they come
+  in the code, with a dot in the colour of the severity, and a finding that touches two files is
+  listed under both. "Group Findings by Severity" switches back, and the choice is remembered
+  for each workspace.
+
 ## 0.1.12 (2026-12-14)
 
 - New: right-click a finding in the panel and choose "Copy Finding as Markdown" to copy its

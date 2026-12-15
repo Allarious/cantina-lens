@@ -2,7 +2,7 @@
   "name": "cantina-lens",
   "displayName": "Cantina Lens",
   "description": "See Cantina findings on the code they affect, and discuss selected code with Claude in a side chat.",
-  "version": "0.1.12",
+  "version": "0.1.13",
   "publisher": "local-dev",
   "private": true,
   "license": "UNLICENSED",
@@ -107,6 +107,16 @@
       {
         "command": "cantinaLens.showClosed",
         "title": "Show Rejected, Duplicate, Spam and Withdrawn Findings",
+        "category": "Cantina Lens"
+      },
+      {
+        "command": "cantinaLens.groupByFile",
+        "title": "Group Findings by File",
+        "category": "Cantina Lens"
+      },
+      {
+        "command": "cantinaLens.groupBySeverity",
+        "title": "Group Findings by Severity",
         "category": "Cantina Lens"
       },
       {
@@ -250,6 +260,16 @@
           "command": "cantinaLens.showClosed",
           "when": "view == cantinaLens.findings && cantinaLens.closedHidden",
           "group": "filter@0"
+        },
+        {
+          "command": "cantinaLens.groupByFile",
+          "when": "view == cantinaLens.findings && !cantinaLens.groupedByFile",
+          "group": "filter@1"
+        },
+        {
+          "command": "cantinaLens.groupBySeverity",
+          "when": "view == cantinaLens.findings && cantinaLens.groupedByFile",
+          "group": "filter@1"
         }
       ],
       "view/item/context": [
@@ -287,6 +307,14 @@
         {
           "command": "cantinaLens.showClosed",
           "when": "cantinaLens.closedHidden"
+        },
+        {
+          "command": "cantinaLens.groupByFile",
+          "when": "!cantinaLens.groupedByFile"
+        },
+        {
+          "command": "cantinaLens.groupBySeverity",
+          "when": "cantinaLens.groupedByFile"
         },
         {
           "command": "cantinaLens.hideHighlights",

@@ -26,6 +26,11 @@ with Claude about the code you select.
   highlights, so only the ones still in play remain. The panel's title says how many are hidden
   ("3 closed hidden"); the matching "Show …" command brings them back. The choice is remembered
   for each workspace.
+- **Group by file.** "Group Findings by File" (same menu) lists the findings under the file they
+  point at instead of under their severity: files sorted by path, each file's findings in the
+  order they come in the code, with a dot in the colour of the severity. A finding that touches
+  two files is listed under both, and clicking it opens its place in the file it is listed
+  under. "Group Findings by Severity" switches back. The choice is remembered for each workspace.
 - **Copy a finding.** Right-click a finding in the panel → "Copy Finding as Markdown" to put its
   title, severity, status, reporter, labels, code locations and description on the clipboard,
   ready to paste into notes or a report draft. The clipboard is only written, never read.

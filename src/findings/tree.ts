@@ -1,15 +1,27 @@
-// The Findings side panel: severity → finding → the places in code it points at.
+// The Findings side panel: severity → finding → the places in code it points at, or, when
+// grouped by file, file → the findings in it → their places.
 
 import * as vscode from 'vscode';
+import { groupByFile } from './group.ts';
 import type { FindingsStore } from './store.ts';
 import { findingTooltip } from './summary.ts';
 import { SEVERITIES, SEVERITY_LABEL, findingLabel, locationLabel } from './types.ts';
 import type { Finding, Severity } from './types.ts';
 
-export type Node =
-  | { kind: 'severity'; severity: Severity; findings: Finding[] }
-  | { kind: 'finding'; finding: Finding }
-  | { kind: 'location'; finding: Finding; index: number };
+export type GroupBy = 'severity' | 'file';
+
+type SeverityNode = { kind: 'severity'; severity: Severity; findings: Finding[] };
+/** `path` is "" for the group of findings that name no file. */
+type FileNode = { kind: 'file'; path: string; findings: Finding[] };
+type GroupNode = SeverityNode | FileNode;
+/**
+ * `file` is set when the panel is grouped by file: the path of the group the node is listed
+ * under. A finding in two files is then two nodes, so the path is part of what tells them apart.
+ */
+type FindingNode = { kind: 'finding'; finding: Finding; file?: string };
+type LocationNode = { kind: 'location'; finding: Finding; index: number; file?: string };
+
+export type Node = GroupNode | FindingNode | LocationNode;
 
 export const SEVERITY_THEME_COLOR: Record<Severity, string> = {
   critical: 'errorForeground',
@@ -25,15 +37,19 @@ export class FindingsTree implements vscode.TreeDataProvider<Node> {
   private readonly changed = new vscode.EventEmitter<void>();
   readonly onDidChangeTreeData = this.changed.event;
 
-  private groups: Array<Extract<Node, { kind: 'severity' }>> = [];
-  private findingNodes = new Map<string, Extract<Node, { kind: 'finding' }>>();
+  private groups: GroupNode[] = [];
+  private children = new Map<GroupNode, FindingNode[]>();
+  /** The node to reveal for a finding: its only one, or the one under its first file. */
+  private findingNodes = new Map<string, FindingNode>();
+  private mode: GroupBy;
 
   /** Set by the extension when it knows how to link a finding to the Cantina web app. */
   hasWebLinks = false;
   private readonly store: FindingsStore;
 
-  constructor(store: FindingsStore) {
+  constructor(store: FindingsStore, groupBy: GroupBy = 'severity') {
     this.store = store;
+    this.mode = groupBy;
     this.rebuild();
     store.onChange(() => {
       this.rebuild();
@@ -45,44 +61,72 @@ export class FindingsTree implements vscode.TreeDataProvider<Node> {
     this.changed.fire();
   }
 
+  get groupBy(): GroupBy {
+    return this.mode;
+  }
+
+  setGroupBy(groupBy: GroupBy): void {
+    if (this.mode === groupBy) return;
+    this.mode = groupBy;
+    this.rebuild();
+    this.changed.fire();
+  }
+
   nodeFor(findingId: string): Node | undefined {
     return this.findingNodes.get(findingId);
   }
 
   private rebuild(): void {
-    this.groups = SEVERITIES.map((severity) => ({
-      kind: 'severity' as const,
-      severity,
-      findings: this.store.findings
-        .filter((finding) => finding.severity === severity)
-        .sort((a, b) => (a.number ?? Infinity) - (b.number ?? Infinity)),
-    })).filter((group) => group.findings.length > 0);
-    this.findingNodes = new Map(
-      this.store.findings.map((finding) => [finding.id, { kind: 'finding' as const, finding }]),
+    if (this.mode === 'file') {
+      this.groups = groupByFile(this.store.findings).map((group) => ({ kind: 'file' as const, ...group }));
+    } else {
+      this.groups = SEVERITIES.map((severity) => ({
+        kind: 'severity' as const,
+        severity,
+        findings: this.store.findings
+          .filter((finding) => finding.severity === severity)
+          .sort((a, b) => (a.number ?? Infinity) - (b.number ?? Infinity)),
+      })).filter((group) => group.findings.length > 0);
+    }
+    this.children = new Map();
+    this.findingNodes = new Map();
+    for (const group of this.groups) {
+      const nodes = group.findings.map((finding): FindingNode =>
+        group.kind === 'file' ? { kind: 'finding', finding, file: group.path } : { kind: 'finding', finding },
+      );
+      this.children.set(group, nodes);
+      for (const node of nodes) {
+        if (!this.findingNodes.has(node.finding.id)) this.findingNodes.set(node.finding.id, node);
+      }
+    }
+  }
+
+  /** The group a finding or location node is listed under. */
+  private groupOf(node: FindingNode | LocationNode): GroupNode | undefined {
+    return this.groups.find((group) =>
+      group.kind === 'file' ? group.path === node.file : node.file === undefined && group.severity === node.finding.severity,
     );
   }
 
   getChildren(node?: Node): Node[] {
     if (!node) return this.groups;
-    if (node.kind === 'severity') {
-      return node.findings.flatMap((finding) => this.findingNodes.get(finding.id) ?? []);
-    }
+    if (node.kind === 'severity' || node.kind === 'file') return this.children.get(node) ?? [];
     if (node.kind === 'finding') {
       return node.finding.relatedFiles.map((_, index) => ({
         kind: 'location' as const,
         finding: node.finding,
         index,
+        ...(node.file === undefined ? {} : { file: node.file }),
       }));
     }
     return [];
   }
 
   getParent(node: Node): Node | undefined {
-    if (node.kind === 'severity') return undefined;
-    if (node.kind === 'finding') {
-      return this.groups.find((group) => group.severity === node.finding.severity);
-    }
-    return this.findingNodes.get(node.finding.id);
+    if (node.kind === 'severity' || node.kind === 'file') return undefined;
+    const group = this.groupOf(node);
+    if (node.kind === 'finding') return group;
+    return group && this.children.get(group)?.find((child) => child.finding.id === node.finding.id);
   }
 
   getTreeItem(node: Node): vscode.TreeItem {
@@ -100,6 +144,18 @@ export class FindingsTree implements vscode.TreeDataProvider<Node> {
       return item;
     }
 
+    if (node.kind === 'file') {
+      // The path comes from the findings: it is shown as a label, which VS Code keeps as text.
+      const item = new vscode.TreeItem(node.path || 'No file', vscode.TreeItemCollapsibleState.Expanded);
+      item.id = `file:${node.path}`;
+      item.description = String(node.findings.length);
+      item.iconPath = new vscode.ThemeIcon(node.path ? 'file' : 'question');
+      return item;
+    }
+
+    // Under a file the same finding can be listed more than once, so its ids carry the file.
+    const suffix = node.file === undefined ? '' : `@${node.file}`;
+
     if (node.kind === 'finding') {
       const { finding } = node;
       const files = finding.relatedFiles;
@@ -109,18 +165,27 @@ export class FindingsTree implements vscode.TreeDataProvider<Node> {
           ? vscode.TreeItemCollapsibleState.Collapsed
           : vscode.TreeItemCollapsibleState.None,
       );
-      item.id = `finding:${finding.id}`;
+      item.id = `finding:${finding.id}${suffix}`;
       item.description = finding.status.replace(/_/g, ' ');
       item.contextValue = this.hasWebLinks && finding.number !== null ? 'finding.linked' : 'finding';
       // Everything in the tooltip was written by someone else, so it is a plain string: VS Code
       // shows that as text, where markdown, links and HTML in a finding stay inert. (Plain text
       // also wraps; MarkdownString.appendText would turn every space into a non-breaking one.)
       item.tooltip = findingTooltip(finding);
+      if (node.file !== undefined) {
+        // The severity heading is gone in this grouping, so each finding carries its colour.
+        item.iconPath = new vscode.ThemeIcon(
+          'circle-filled',
+          new vscode.ThemeColor(SEVERITY_THEME_COLOR[finding.severity]),
+        );
+      }
       if (files.length > 0) {
+        // Under a file, a click goes to the finding's place in that file, not its first place anywhere.
+        const index = node.file === undefined ? 0 : Math.max(0, files.findIndex((file) => file.path === node.file));
         item.command = {
           command: 'cantinaLens.openLocation',
           title: 'Open Finding Location',
-          arguments: [finding.id, 0],
+          arguments: [finding.id, index],
         };
       }
       return item;
@@ -131,7 +196,7 @@ export class FindingsTree implements vscode.TreeDataProvider<Node> {
       file ? locationLabel(file) : '(missing)',
       vscode.TreeItemCollapsibleState.None,
     );
-    item.id = `location:${node.finding.id}:${node.index}`;
+    item.id = `location:${node.finding.id}:${node.index}${suffix}`;
     item.iconPath = new vscode.ThemeIcon('go-to-file');
     item.command = {
       command: 'cantinaLens.openLocation',
