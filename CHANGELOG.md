@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.14 (2026-12-16)
+
+- In the side chat, every message you sent in tutor mode now carries a small "Tutor" tag. The
+  Tutor button only shows the mode of your next message; the tag shows the mode a question
+  actually went out in, also after you switch the mode mid-conversation.
+
 ## 0.1.13 (2026-12-15)
 
 - New: list the findings by file instead of by severity. Choose "Group Findings by File" in the

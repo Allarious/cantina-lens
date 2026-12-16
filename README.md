@@ -116,7 +116,8 @@ For code you want to understand, not just have explained. Select it and choose
 "Teach Me This Code (Socratic Tutor)" from the right-click menu or the command palette, then
 press Enter in the chat (or first type what you want to get out of it). The **Tutor** button in
 the chat's header switches the mode on and off at any point in a conversation: it applies from
-your next message, and the conversation carries over.
+your next message, and the conversation carries over. Each message you sent in tutor mode
+carries a small "Tutor" tag, so you can see afterwards which mode a question went out in.
 
 A question you ask in tutor mode ("why is this only unsafe when a hook is set?") is taught, not
 answered: Claude works out the answer and leads you to it. For a straight answer say

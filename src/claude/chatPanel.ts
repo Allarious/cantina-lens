@@ -11,6 +11,8 @@ import type { CodeReference } from '../shared/reference.ts';
 export interface ChatMessage {
   role: 'user' | 'assistant';
   text: string;
+  /** The mode a user message was sent in. The mode can change mid-conversation, so each message keeps its own. */
+  mode?: ChatMode;
   /** Labels of what was attached to a user message. */
   chips?: string[];
   /** Tool calls made while answering, for example "Read src/Vault.sol". */
@@ -55,6 +57,8 @@ export class ChatPanel {
   renderedMode: ChatMode | undefined;
   /** How many links to code the webview last reported having drawn. */
   renderedLinks = 0;
+  /** How many messages the webview last reported having marked as sent in tutor mode. */
+  renderedTutorTags = 0;
 
   private readonly panel: vscode.WebviewPanel;
   private attachments: Attachment[] = [];
@@ -90,6 +94,7 @@ export class ChatPanel {
           this.rendered = message.count ?? 0;
           this.renderedMode = message.mode === 'tutor' ? 'tutor' : 'discuss';
           this.renderedLinks = message.links ?? 0;
+          this.renderedTutorTags = message.tutorTags ?? 0;
           break;
         case 'open':
           // What arrives is text from a reply. Only its shape is trusted here; whether the
@@ -187,7 +192,7 @@ export class ChatPanel {
     this.attachments = [];
     const mode = this.chatMode;
     const question = text.trim() || defaultQuestion(mode);
-    this.messages.push({ role: 'user', text: question, chips: attachments.map(attachmentLabel) });
+    this.messages.push({ role: 'user', text: question, mode, chips: attachments.map(attachmentLabel) });
     const reply: ChatMessage = { role: 'assistant', text: '', tools: [], pending: true };
     this.messages.push(reply);
 
@@ -269,6 +274,7 @@ interface WebviewMessage {
   count?: number;
   mode?: string;
   links?: number;
+  tutorTags?: number;
   path?: unknown;
   startLine?: unknown;
   endLine?: unknown;

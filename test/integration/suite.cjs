@@ -390,8 +390,18 @@ async function main(step) {
     assert.ok(taught.prompt.endsWith('Why is that unsafe?'));
     assert.equal(chat.messages.at(-2).text, 'Why is that unsafe?', 'the marker is not shown in the chat');
     chat.setMode('discuss');
+
+    // Each message keeps the mode it went out in, and the chat marks the ones sent in tutor
+    // mode, whatever the Tutor button says now.
+    const sent = chat.messages.filter((m) => m.role === 'user').slice(-4);
+    assert.deepEqual(sent.map((m) => m.mode), ['tutor', 'tutor', 'discuss', 'tutor']);
+    assert.ok(chat.messages.every((m) => m.role === 'user' || m.mode === undefined), 'replies carry no mode');
+    const tutored = chat.messages.filter((m) => m.mode === 'tutor').length;
+    assert.equal(tutored, 3);
+    await until(() => chat.renderedMode === 'discuss' && chat.renderedTutorTags === 3, `3 Tutor tags (got ${chat.renderedTutorTags})`);
     await vscode.commands.executeCommand('cantinaLens.newChat');
     await until(() => chat.rendered === 0, 'an empty chat');
+    assert.equal(chat.renderedTutorTags, 0);
   });
 
   await step('a rewritten findings file is picked up without a reload', async () => {

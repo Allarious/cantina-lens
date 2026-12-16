@@ -59,6 +59,19 @@ main {
   border: 1px solid var(--vscode-input-border, transparent);
 }
 
+/* Says that a message was sent in tutor mode. Floats so that it costs the message no line. */
+.msg.user .mode-tag {
+  float: right;
+  margin: 0 0 4px 8px;
+  padding: 0 6px;
+  border-radius: 8px;
+  font-size: 0.8em;
+  line-height: 1.6;
+  color: var(--vscode-badge-foreground);
+  background: var(--vscode-badge-background);
+  user-select: none;
+}
+
 .msg.user .body {
   white-space: pre-wrap;
   overflow-wrap: anywhere;

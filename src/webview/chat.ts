@@ -4,17 +4,18 @@
 import { escapeHtml, referenceLink, renderMarkdown } from '../shared/markdown.ts';
 import { parseReference, shortLabel } from '../shared/reference.ts';
 
+type Mode = 'discuss' | 'tutor';
+
 interface Message {
   role: 'user' | 'assistant';
   text: string;
+  mode?: Mode;
   chips?: string[];
   tools?: string[];
   error?: boolean;
   note?: string;
   pending?: boolean;
 }
-
-type Mode = 'discuss' | 'tutor';
 
 interface State {
   messages: Message[];
@@ -126,6 +127,13 @@ function renderAll(): void {
     const wrap = el('div', `msg ${message.role}${message.error ? ' error' : ''}`);
     if (message.chips?.length) wrap.append(chipRow(message.chips, false));
     if (message.role === 'user') {
+      // The Tutor button shows the mode of the next message. This shows the mode this one went
+      // out in, which is what decides whether Claude answered it or taught it.
+      if (message.mode === 'tutor') {
+        const tag = el('span', 'mode-tag', 'Tutor');
+        tag.title = 'Sent in tutor mode';
+        wrap.append(tag);
+      }
       wrap.append(el('div', 'body', message.text));
     } else {
       const tools = el('div', 'tools');
@@ -161,6 +169,7 @@ function renderAll(): void {
     count: list.querySelectorAll('.msg').length,
     mode: state.mode,
     links: list.querySelectorAll('a.ref').length,
+    tutorTags: list.querySelectorAll('.msg.user .mode-tag').length,
   });
 }
 
