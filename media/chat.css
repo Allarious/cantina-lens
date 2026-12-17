@@ -186,6 +186,29 @@ main {
   background: var(--vscode-textCodeBlock-background);
 }
 
+/* "Copy" on a code block sits in its corner and shows when the block is pointed at or focused. */
+.markdown pre {
+  position: relative;
+}
+
+.markdown pre .copy {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  opacity: 0;
+  font-family: var(--vscode-font-family);
+  user-select: none;
+}
+
+.markdown pre:hover .copy,
+.markdown pre .copy:focus-visible {
+  opacity: 1;
+}
+
+.reply-actions {
+  margin-top: 4px;
+}
+
 .markdown pre code {
   padding: 0;
   background: none;

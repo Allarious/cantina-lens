@@ -106,6 +106,18 @@ function chipRow(labels: string[], removable: boolean): HTMLElement {
   return row;
 }
 
+/**
+ * A "Copy" control for reply `message`, or for code block `block` of it. It carries only those
+ * two numbers: the extension looks the text up in the conversation it keeps.
+ */
+function copyButton(message: number, block?: number): HTMLElement {
+  const button = el('button', 'quiet copy', 'Copy');
+  button.title = block === undefined ? 'Copy this reply as Markdown' : 'Copy this code';
+  button.dataset.message = String(message);
+  if (block !== undefined) button.dataset.block = String(block);
+  return button;
+}
+
 function nearBottom(): boolean {
   return list.scrollHeight - list.scrollTop - list.clientHeight < 60;
 }
@@ -123,7 +135,7 @@ function renderAll(): void {
     );
     nodes.push(empty);
   }
-  for (const message of state.messages) {
+  state.messages.forEach((message, index) => {
     const wrap = el('div', `msg ${message.role}${message.error ? ' error' : ''}`);
     if (message.chips?.length) wrap.append(chipRow(message.chips, false));
     if (message.role === 'user') {
@@ -150,9 +162,16 @@ function renderAll(): void {
         livePending = pending;
       }
       if (message.note) wrap.append(el('div', 'note', message.note));
+      // Only a finished reply can be copied: one still streaming would copy half an answer.
+      if (!message.pending && message.text) {
+        body.querySelectorAll('pre').forEach((pre, block) => pre.append(copyButton(index, block)));
+        const row = el('div', 'reply-actions');
+        row.append(copyButton(index));
+        wrap.append(row);
+      }
     }
     nodes.push(wrap);
-  }
+  });
   list.replaceChildren(...nodes);
   chipBar.replaceChildren(...chipRow(state.attachments, true).childNodes);
   chipBar.hidden = state.attachments.length === 0;
@@ -170,6 +189,7 @@ function renderAll(): void {
     mode: state.mode,
     links: list.querySelectorAll('a.ref').length,
     tutorTags: list.querySelectorAll('.msg.user .mode-tag').length,
+    copyButtons: list.querySelectorAll('button.copy').length,
   });
 }
 
@@ -234,6 +254,19 @@ function openReference(event: Event): void {
 }
 document.addEventListener('click', openReference);
 document.addEventListener('keydown', openReference);
+
+/** A click on "Copy" asks the extension to put that reply or code block on the clipboard. */
+list.addEventListener('click', (event) => {
+  const button = (event.target as HTMLElement | null)?.closest<HTMLElement>('button.copy');
+  if (!button?.dataset.message) return;
+  host.postMessage({
+    type: 'copy',
+    index: Number(button.dataset.message),
+    block: button.dataset.block === undefined ? undefined : Number(button.dataset.block),
+  });
+  button.textContent = 'Copied';
+  setTimeout(() => (button.textContent = 'Copy'), 1500);
+});
 
 sendButton.addEventListener('click', submit);
 newButton.addEventListener('click', () => host.postMessage({ type: 'new' }));

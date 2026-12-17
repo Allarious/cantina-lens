@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { renderMarkdown } from '../src/shared/markdown.ts';
+import { codeBlocks, renderMarkdown } from '../src/shared/markdown.ts';
 import { parseReference, shortLabel } from '../src/shared/reference.ts';
 
 test('renders the Markdown a reply usually contains', () => {
@@ -142,4 +142,30 @@ test('parses the forms a reference takes', () => {
     assert.equal(parseReference(not), undefined, not);
   }
   assert.equal(parseReference('../../etc/passwd', true), undefined);
+});
+
+test('codeBlocks gives the text of each fenced block, in the order they are drawn', () => {
+  const source = [
+    'Before.',
+    '```solidity',
+    'if (a < b) { call{value: 1}(""); }',
+    '',
+    '  indented();',
+    '```',
+    '- a list',
+    '```',
+    'second',
+    '```',
+    '> ``` is not a fence inside a quote',
+    'and `inline` code is not a block',
+  ].join('\r\n');
+  assert.deepEqual(codeBlocks(source), ['if (a < b) { call{value: 1}(""); }\n\n  indented();', 'second']);
+  assert.equal(renderMarkdown(source).split('<pre').length - 1, 2);
+  assert.deepEqual(codeBlocks('no code here'), []);
+});
+
+test('codeBlocks takes a fence that was never closed to the end, as it is drawn', () => {
+  const source = 'Look:\n```js\nlet a = 1;\nlet b = 2;';
+  assert.deepEqual(codeBlocks(source), ['let a = 1;\nlet b = 2;']);
+  assert.ok(renderMarkdown(source).includes('let a = 1;\nlet b = 2;</code></pre>'));
 });

@@ -269,6 +269,30 @@ async function main(step) {
     await until(() => chat.renderedLinks === 7, `7 links to code (got ${chat.renderedLinks})`);
   });
 
+  await step('a reply and each code block in it can be copied', async () => {
+    // Per reply: one Copy for the reply and one for its code block.
+    await until(() => chat.renderedCopyButtons === 4, `4 Copy controls (got ${chat.renderedCopyButtons})`);
+    const before = await vscode.env.clipboard.readText();
+    try {
+      assert.equal(await chat.copy(1), true);
+      assert.equal(await vscode.env.clipboard.readText(), chat.messages[1].text);
+      assert.ok(chat.messages[1].text.includes('```solidity'));
+      // A code block is copied without its fence.
+      assert.equal(await chat.copy(3, 0), true);
+      assert.equal(await vscode.env.clipboard.readText(), 'balances[msg.sender] -= amount;');
+      // Nothing else is copied: not the user's own message, a block that is not there, or junk from the page.
+      await vscode.env.clipboard.writeText('untouched');
+      assert.equal(await chat.copy(0), false);
+      assert.equal(await chat.copy(1, 1), false);
+      assert.equal(await chat.copy(9), false);
+      assert.equal(await chat.copy('1'), false);
+      assert.equal(await chat.copy(1, '0'), false);
+      assert.equal(await vscode.env.clipboard.readText(), 'untouched');
+    } finally {
+      await vscode.env.clipboard.writeText(before);
+    }
+  });
+
   await step('a link to code opens the file at those lines, next to the chat', async () => {
     const chatColumn = vscode.window.tabGroups.all.find((group) => group.tabs.some((tab) => tab.label.startsWith('Side Chat')))?.viewColumn;
     assert.ok(chatColumn, 'the chat has a column');

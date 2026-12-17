@@ -6,6 +6,7 @@ import type { Attachment, ChatMode } from './prompt.ts';
 import { runClaude } from './runner.ts';
 import type { RunHandle } from './runner.ts';
 import type { ChatEvent } from './stream.ts';
+import { codeBlocks } from '../shared/markdown.ts';
 import type { CodeReference } from '../shared/reference.ts';
 
 export interface ChatMessage {
@@ -59,6 +60,8 @@ export class ChatPanel {
   renderedLinks = 0;
   /** How many messages the webview last reported having marked as sent in tutor mode. */
   renderedTutorTags = 0;
+  /** How many "Copy" controls the webview last reported having drawn. */
+  renderedCopyButtons = 0;
 
   private readonly panel: vscode.WebviewPanel;
   private attachments: Attachment[] = [];
@@ -95,6 +98,7 @@ export class ChatPanel {
           this.renderedMode = message.mode === 'tutor' ? 'tutor' : 'discuss';
           this.renderedLinks = message.links ?? 0;
           this.renderedTutorTags = message.tutorTags ?? 0;
+          this.renderedCopyButtons = message.copyButtons ?? 0;
           break;
         case 'open':
           // What arrives is text from a reply. Only its shape is trusted here; whether the
@@ -106,6 +110,11 @@ export class ChatPanel {
               endLine: lineNumber(message.endLine),
             });
           }
+          break;
+        case 'copy':
+          // The webview says which reply and which block; the text comes from the conversation
+          // kept here, not from the page.
+          void this.copy(message.index, message.block);
           break;
         case 'mode':
           this.setMode(message.mode === 'tutor' ? 'tutor' : 'discuss');
@@ -144,6 +153,19 @@ export class ChatPanel {
   /** Opens code that a reply points at, in the editor next to the chat. */
   openReference(ref: CodeReference): Promise<boolean> {
     return this.open(ref, this.panel.viewColumn);
+  }
+
+/**
+   * Copies a finished reply, or one code block of it, to the clipboard: the Markdown as Claude
+   * wrote it, or the code without its fence. The clipboard is written here, never read.
+   */
+  async copy(index: unknown, block?: unknown): Promise<boolean> {
+    const message = typeof index === 'number' ? this.messages[index] : undefined;
+    if (!message || message.role !== 'assistant' || message.pending) return false;
+    const text = block === undefined ? message.text : typeof block === 'number' ? codeBlocks(message.text)[block] : undefined;
+    if (!text) return false;
+    await vscode.env.clipboard.writeText(text);
+    return true;
   }
 
   get mode(): ChatMode {
@@ -271,10 +293,12 @@ interface WebviewMessage {
   type?: string;
   text?: string;
   index?: number;
+  block?: unknown;
   count?: number;
   mode?: string;
   links?: number;
   tutorTags?: number;
+  copyButtons?: number;
   path?: unknown;
   startLine?: unknown;
   endLine?: unknown;

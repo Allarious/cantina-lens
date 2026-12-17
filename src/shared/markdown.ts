@@ -124,6 +124,24 @@ function cells(row: string): string[] {
   return row.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map((cell) => cell.trim());
 }
 
+/**
+ * The text of each fenced code block in `source`, in order: block n here is the n-th <pre> that
+ * renderMarkdown draws, which is how a "Copy" control on a block finds the text to copy.
+ */
+export function codeBlocks(source: string): string[] {
+  const lines = source.replace(/\u0000/g, '').replace(/\r\n?/g, '\n').split('\n');
+  const blocks: string[] = [];
+  let i = 0;
+  while (i < lines.length) {
+    if (!FENCE.test(lines[i++] ?? '')) continue;
+    const body: string[] = [];
+    while (i < lines.length && !FENCE.test(lines[i] ?? '')) body.push(lines[i++] ?? '');
+    i++;
+    blocks.push(body.join('\n'));
+  }
+  return blocks;
+}
+
 export function renderMarkdown(source: string): string {
   // NUL marks a slot (see Slots), so none may come in with the text.
   const lines = source.replace(/\u0000/g, '').replace(/\r\n?/g, '\n').split('\n');

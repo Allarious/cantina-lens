@@ -108,6 +108,10 @@ A reply is drawn as inert text: web links and images in it are not loaded or fol
 one thing that can be clicked is a reference to a file, and it only ever opens a file that is
 inside the folder you have open.
 
+Under every finished reply is a **Copy** button that copies the reply as Markdown. A code block
+in a reply shows its own **Copy** when you point at it, which copies the code alone. The
+clipboard is only written, and only when you click.
+
 If the chat says "Not logged in", run `claude` in a terminal and sign in with `/login`.
 
 ## Tutor mode

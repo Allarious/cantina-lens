@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.15 (2026-12-17)
+
+- New: in the side chat, every finished reply has a "Copy" button under it that copies the
+  reply as Markdown, and every code block in a reply shows its own "Copy" when you point at
+  it, which copies the code alone. Handy for moving an explanation or a snippet into your notes.
+
 ## 0.1.14 (2026-12-16)
 
 - In the side chat, every message you sent in tutor mode now carries a small "Tutor" tag. The
