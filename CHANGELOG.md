@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.16 (2026-12-18)
+
+- New: in the side chat, a reply that you stopped or that failed now has a "Send again" button
+  under it. It sends the same question again, with the code and findings that were attached to
+  it and in the mode it first went out in, and replaces the failed exchange instead of adding a
+  second copy. Handy after signing the Claude CLI back in, or after pressing Stop too early.
+
 ## 0.1.15 (2026-12-17)
 
 - New: in the side chat, every finished reply has a "Copy" button under it that copies the

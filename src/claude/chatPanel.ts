@@ -22,6 +22,8 @@ export interface ChatMessage {
   /** Small print under an answer. */
   note?: string;
   pending?: boolean;
+  /** The reply was stopped or failed, so its question can be sent again. */
+  retry?: boolean;
 }
 
 export interface ChatSettings {
@@ -62,10 +64,14 @@ export class ChatPanel {
   renderedTutorTags = 0;
   /** How many "Copy" controls the webview last reported having drawn. */
   renderedCopyButtons = 0;
+  /** How many "Send again" buttons the webview last reported having drawn. */
+  renderedRetryButtons = 0;
 
   private readonly panel: vscode.WebviewPanel;
   private attachments: Attachment[] = [];
   private chatMode: ChatMode = 'discuss';
+  /** The last message as it went out, kept so that it can be sent again as it was. */
+  private lastSent: { question: string; attachments: Attachment[]; mode: ChatMode } | undefined;
   private sessionId: string | undefined;
   private run: RunHandle | undefined;
   private idle: Array<() => void> = [];
@@ -99,6 +105,7 @@ export class ChatPanel {
           this.renderedLinks = message.links ?? 0;
           this.renderedTutorTags = message.tutorTags ?? 0;
           this.renderedCopyButtons = message.copyButtons ?? 0;
+          this.renderedRetryButtons = message.retryButtons ?? 0;
           break;
         case 'open':
           // What arrives is text from a reply. Only its shape is trusted here; whether the
@@ -123,7 +130,11 @@ export class ChatPanel {
           void this.send(message.text ?? '');
           break;
         case 'cancel':
-          this.run?.cancel();
+          this.stop();
+          break;
+        case 'retry':
+          // The webview only says "again"; what is sent again is what this side kept.
+          void this.retry();
           break;
         case 'new':
           this.reset();
@@ -195,11 +206,17 @@ export class ChatPanel {
     void this.panel.webview.postMessage({ type: 'focus' });
   }
 
+  /** Stops the reply that is being written, if there is one. */
+  stop(): void {
+    this.run?.cancel();
+  }
+
   reset(): void {
     this.run?.cancel();
     this.messages.length = 0;
     this.attachments = [];
     this.sessionId = undefined;
+    this.lastSent = undefined;
     this.sync();
   }
 
@@ -214,6 +231,25 @@ export class ChatPanel {
     this.attachments = [];
     const mode = this.chatMode;
     const question = text.trim() || defaultQuestion(mode);
+    this.lastSent = { question, attachments, mode };
+    await this.dispatch(question, attachments, mode);
+  }
+
+  /**
+   * Sends the last question again when its reply was stopped or failed: the same text, with
+   * what was attached to it and in the mode it first went out in. The failed exchange is
+   * replaced, not repeated. What is waiting in the input box for the next message stays there.
+   */
+  async retry(): Promise<boolean> {
+    const last = this.messages[this.messages.length - 1];
+    if (this.run || !this.lastSent || last?.role !== 'assistant' || !last.retry) return false;
+    this.messages.splice(-2);
+    const { question, attachments, mode } = this.lastSent;
+    await this.dispatch(question, attachments, mode);
+    return true;
+  }
+
+  private async dispatch(question: string, attachments: readonly Attachment[], mode: ChatMode): Promise<void> {
     this.messages.push({ role: 'user', text: question, mode, chips: attachments.map(attachmentLabel) });
     const reply: ChatMessage = { role: 'assistant', text: '', tools: [], pending: true };
     this.messages.push(reply);
@@ -222,6 +258,7 @@ export class ChatPanel {
     if (!cwd) {
       reply.pending = false;
       reply.error = true;
+      reply.retry = true;
       reply.text = 'Open the repository folder first: Claude reads the code from the workspace folder.';
       this.sync();
       return;
@@ -261,8 +298,10 @@ export class ChatPanel {
         if (event.sessionId) this.sessionId = event.sessionId;
         if (event.cancelled) {
           reply.note = 'Stopped.';
+          reply.retry = true;
         } else if (event.isError) {
           reply.error = true;
+          reply.retry = true;
           if (!reply.text) reply.text = event.result || 'Claude returned an error.';
           else if (event.result && event.result !== reply.text) reply.note = event.result;
           if (event.errorKind === 'authentication_failed' || /not logged in/i.test(event.result)) {
@@ -299,6 +338,7 @@ interface WebviewMessage {
   links?: number;
   tutorTags?: number;
   copyButtons?: number;
+  retryButtons?: number;
   path?: unknown;
   startLine?: unknown;
   endLine?: unknown;

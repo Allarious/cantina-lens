@@ -112,6 +112,10 @@ Under every finished reply is a **Copy** button that copies the reply as Markdow
 in a reply shows its own **Copy** when you point at it, which copies the code alone. The
 clipboard is only written, and only when you click.
 
+A reply that you stopped, or that failed, has a **Send again** button under it. It sends the
+same question again with what was attached to it, in the mode it first went out in, and
+replaces the failed exchange. Only the last exchange offers it.
+
 If the chat says "Not logged in", run `claude` in a terminal and sign in with `/login`.
 
 ## Tutor mode

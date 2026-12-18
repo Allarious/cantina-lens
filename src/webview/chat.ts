@@ -15,6 +15,7 @@ interface Message {
   error?: boolean;
   note?: string;
   pending?: boolean;
+  retry?: boolean;
 }
 
 interface State {
@@ -163,12 +164,18 @@ function renderAll(): void {
       }
       if (message.note) wrap.append(el('div', 'note', message.note));
       // Only a finished reply can be copied: one still streaming would copy half an answer.
+      const row = el('div', 'reply-actions');
       if (!message.pending && message.text) {
         body.querySelectorAll('pre').forEach((pre, block) => pre.append(copyButton(index, block)));
-        const row = el('div', 'reply-actions');
         row.append(copyButton(index));
-        wrap.append(row);
       }
+      // Only the last exchange can be sent again: an older one has a conversation built on it.
+      if (message.retry && !state.busy && index === state.messages.length - 1) {
+        const again = el('button', 'quiet retry', 'Send again');
+        again.title = 'Send the question again, with what was attached to it';
+        row.append(again);
+      }
+      if (row.childElementCount) wrap.append(row);
     }
     nodes.push(wrap);
   });
@@ -190,6 +197,7 @@ function renderAll(): void {
     links: list.querySelectorAll('a.ref').length,
     tutorTags: list.querySelectorAll('.msg.user .mode-tag').length,
     copyButtons: list.querySelectorAll('button.copy').length,
+    retryButtons: list.querySelectorAll('button.retry').length,
   });
 }
 
@@ -266,6 +274,11 @@ list.addEventListener('click', (event) => {
   });
   button.textContent = 'Copied';
   setTimeout(() => (button.textContent = 'Copy'), 1500);
+});
+
+/** A click on "Send again" asks the extension to resend the question it kept. */
+list.addEventListener('click', (event) => {
+  if ((event.target as HTMLElement | null)?.closest('button.retry')) host.postMessage({ type: 'retry' });
 });
 
 sendButton.addEventListener('click', submit);

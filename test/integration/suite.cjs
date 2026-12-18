@@ -428,6 +428,62 @@ async function main(step) {
     assert.equal(chat.renderedTutorTags, 0);
   });
 
+  await step('a failed or stopped reply can be sent again, as it first went out', async () => {
+    const before = calls().length;
+    // The chat is empty here. A reply that works offers nothing to send again.
+    assert.equal(chat.messages.length, 0);
+    await chat.send('Is this reentrant?');
+    await until(() => chat.rendered === 2, 'the reply to be drawn');
+    assert.equal(chat.renderedRetryButtons, 0, 'a reply that worked has no Send again');
+    assert.equal(await chat.retry(), false, 'a reply that worked is not sent again');
+    assert.equal(calls().length, before + 1);
+
+    // A turn that fails. It carries an attachment, which must go out again with the retry.
+    await vscode.commands.executeCommand('cantinaLens.discussFinding', ID(4));
+    await chat.send('FAIL');
+    assert.equal(chat.messages.length, 4);
+    assert.ok(chat.messages[3].error && chat.messages[3].retry);
+    await until(() => chat.renderedRetryButtons === 1, `1 Send again (got ${chat.renderedRetryButtons})`);
+    const failed = calls()[before + 1];
+    assert.ok(failed.prompt.includes('<cantina_finding number="4"'));
+
+    // Something attached for the next message is not swept into the retry.
+    await vscode.commands.executeCommand('cantinaLens.discussFinding', ID(1));
+    assert.equal(await chat.retry(), true);
+    // The failed exchange is replaced, not repeated.
+    assert.equal(chat.messages.length, 4);
+    assert.equal(chat.messages[2].text, 'FAIL');
+    assert.equal(chat.messages[2].chips.length, 1);
+    assert.equal(calls().length, before + 3);
+    assert.equal(calls()[before + 2].prompt, failed.prompt);
+    assert.deepEqual(chat.pendingAttachments.map((a) => a.finding.number), [1]);
+    await until(() => chat.renderedRetryButtons === 1, 'Send again on the reply that failed again');
+
+    // A turn that is stopped. While it runs there is nothing to send again.
+    const hung = chat.send('HANG');
+    await until(() => chat.busy && calls().length === before + 4, 'the CLI to start');
+    assert.equal(await chat.retry(), false);
+    await until(() => chat.renderedRetryButtons === 0, 'no Send again while Claude is answering');
+    chat.stop();
+    await hung;
+    assert.equal(chat.messages.length, 6);
+    assert.equal(chat.messages[5].note, 'Stopped.');
+    assert.ok(chat.messages[5].retry && !chat.messages[5].error);
+    // Only the last exchange offers it: the failed one before it no longer does.
+    await until(() => chat.renderedRetryButtons === 1, `1 Send again (got ${chat.renderedRetryButtons})`);
+    assert.equal(chat.rendered, 6);
+
+    // A question that goes through takes the offer away again.
+    await chat.send('And now?');
+    assert.ok(!chat.messages.at(-1).retry);
+    assert.equal(await chat.retry(), false);
+    await until(() => chat.renderedRetryButtons === 0, 'no Send again after a reply that worked');
+    assert.equal(chat.pendingAttachments.length, 0);
+    await vscode.commands.executeCommand('cantinaLens.newChat');
+    await until(() => chat.rendered === 0, 'an empty chat');
+    assert.equal(await chat.retry(), false, 'a new chat has nothing to send again');
+  });
+
   await step('a rewritten findings file is picked up without a reload', async () => {
     const file = path.join(workspace, '.cantina/findings.json');
     const list = JSON.parse(fs.readFileSync(file, 'utf8'));
