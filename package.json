@@ -2,7 +2,7 @@
   "name": "cantina-lens",
   "displayName": "Cantina Lens",
   "description": "See Cantina findings on the code they affect, and discuss selected code with Claude in a side chat.",
-  "version": "0.1.16",
+  "version": "0.1.17",
   "publisher": "local-dev",
   "private": true,
   "license": "UNLICENSED",
@@ -67,7 +67,12 @@
       {
         "view": "cantinaLens.findings",
         "contents": "No findings loaded for this workspace.\n[Import from Browser](command:cantinaLens.importFromBrowser)\nUses your Cantina sign-in in the browser. No API key needed.\n[Connect with an API Key](command:cantinaLens.connect)\n[Choose a Findings File](command:cantinaLens.pickFindingsFile)\nFindings are kept in .cantina/findings.json in this folder.",
-        "when": "!cantinaLens.allHidden"
+        "when": "!cantinaLens.allHidden && !cantinaLens.filterEmpty"
+      },
+      {
+        "view": "cantinaLens.findings",
+        "contents": "No finding matches the filter.\n[Clear Filter](command:cantinaLens.clearFilter)\n[Change Filter](command:cantinaLens.filterFindings)",
+        "when": "cantinaLens.filterEmpty"
       },
       {
         "view": "cantinaLens.findings",
@@ -108,6 +113,18 @@
         "command": "cantinaLens.showClosed",
         "title": "Show Rejected, Duplicate, Spam and Withdrawn Findings",
         "category": "Cantina Lens"
+      },
+      {
+        "command": "cantinaLens.filterFindings",
+        "title": "Filter Findings…",
+        "category": "Cantina Lens",
+        "icon": "$(filter)"
+      },
+      {
+        "command": "cantinaLens.clearFilter",
+        "title": "Clear Findings Filter",
+        "category": "Cantina Lens",
+        "icon": "$(clear-all)"
       },
       {
         "command": "cantinaLens.groupByFile",
@@ -222,6 +239,16 @@
           "group": "navigation@1"
         },
         {
+          "command": "cantinaLens.filterFindings",
+          "when": "view == cantinaLens.findings",
+          "group": "navigation@0"
+        },
+        {
+          "command": "cantinaLens.clearFilter",
+          "when": "view == cantinaLens.findings && cantinaLens.filtered",
+          "group": "navigation@0"
+        },
+        {
           "command": "cantinaLens.openChat",
           "when": "view == cantinaLens.findings",
           "group": "navigation@2"
@@ -300,6 +327,10 @@
         }
       ],
       "commandPalette": [
+        {
+          "command": "cantinaLens.clearFilter",
+          "when": "cantinaLens.filtered"
+        },
         {
           "command": "cantinaLens.hideClosed",
           "when": "!cantinaLens.closedHidden"

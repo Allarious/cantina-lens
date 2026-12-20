@@ -94,6 +94,48 @@ async function main(step) {
     assert.deepEqual(api.tree.getChildren().map(label), ['Critical', 'High', 'Medium', 'Low', 'Informational']);
   });
 
+  await step('the panel can be filtered by text, and the filter is easy to see and to clear', async () => {
+    const label = (node) => api.tree.getTreeItem(node).label;
+    assert.equal(api.tree.filter, '', 'no filter until asked');
+    await vscode.commands.executeCommand('cantinaLens.filterFindings', '  Vault   LOW ');
+    assert.equal(api.tree.filter, 'Vault LOW', 'kept trimmed');
+    // Every word must match: the file of four findings, and the severity of one of them.
+    const groups = api.tree.getChildren();
+    assert.deepEqual(groups.map((group) => [label(group), api.tree.getTreeItem(group).description]), [['Low', '1']]);
+    assert.match(label(api.tree.getChildren(groups[0])[0]), /^#\d+ sweep\(\) uses transfer\(\)/);
+    assert.match(api.chrome().description, / · filter "Vault LOW": 1 of 5$/);
+    // Only the list is narrowed: the findings stay loaded and highlighted.
+    assert.equal(api.store.findings.length, 5);
+    assert.equal(api.tree.shownCount, 1);
+
+    // The filter holds when the grouping changes.
+    await vscode.commands.executeCommand('cantinaLens.groupByFile');
+    assert.deepEqual(api.tree.getChildren().map(label), ['src/Vault.sol']);
+    await vscode.commands.executeCommand('cantinaLens.groupBySeverity');
+
+    // The reporter and the labels are searched too; the description is not.
+    await vscode.commands.executeCommand('cantinaLens.filterFindings', 'sample-researcher');
+    assert.equal(api.tree.shownCount, 5);
+    await vscode.commands.executeCommand('cantinaLens.filterFindings', 'reentrancy guard');
+    assert.equal(api.tree.shownCount, 0, '"guard" is only in a description');
+    assert.deepEqual(api.tree.getChildren(), []);
+    assert.match(api.chrome().description, /filter "reentrancy guard": 0 of 5$/);
+
+    // Showing a finding in the list from the code clears a filter that hides it.
+    await vscode.commands.executeCommand('cantinaLens.filterFindings', 'oracle');
+    assert.deepEqual(api.tree.getChildren().map(label), ['Critical']);
+    assert.equal(api.tree.nodeFor(ID(1)), undefined);
+    await vscode.commands.executeCommand('cantinaLens.revealFinding', ID(1));
+    assert.equal(api.tree.filter, '');
+    assert.ok(api.tree.nodeFor(ID(1)));
+
+    await vscode.commands.executeCommand('cantinaLens.filterFindings', 'oracle');
+    await vscode.commands.executeCommand('cantinaLens.clearFilter');
+    assert.equal(api.tree.filter, '');
+    assert.deepEqual(api.tree.getChildren().map(label), ['Critical', 'High', 'Medium', 'Low', 'Informational']);
+    assert.doesNotMatch(api.chrome().description, /filter/);
+  });
+
   let editor;
   await step('opens a finding at the code, following it to where it moved', async () => {
     await vscode.commands.executeCommand('cantinaLens.openLocation', ID(2), 0);

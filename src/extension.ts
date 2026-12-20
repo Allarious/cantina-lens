@@ -95,9 +95,22 @@ export async function activate(context: vscode.ExtensionContext): Promise<Cantin
     void vscode.commands.executeCommand('setContext', 'cantinaLens.closedHidden', store.hidesClosed);
     // Everything loaded is hidden: the panel says so instead of "No findings loaded".
     void vscode.commands.executeCommand('setContext', 'cantinaLens.allHidden', count === 0 && hidden > 0);
+    const filter = tree.filter;
+    void vscode.commands.executeCommand('setContext', 'cantinaLens.filtered', filter !== '');
+    // Findings are loaded but none matches: the panel says so and offers to clear the filter.
+    void vscode.commands.executeCommand(
+      'setContext',
+      'cantinaLens.filterEmpty',
+      filter !== '' && count > 0 && tree.shownCount === 0,
+    );
     view.badge = count ? { value: count, tooltip: `${count} Cantina findings` } : undefined;
     const age = store.importedAt ? importedAgo(store.importedAt, new Date()) : '';
-    view.description = [store.origin, age, hidden ? `${hidden} closed hidden` : ''].filter(Boolean).join(' · ') || undefined;
+    // The filter is the user's own text, shown as a plain description; long ones are cut short.
+    const filtered = filter
+      ? `filter "${filter.length > 30 ? `${filter.slice(0, 30)}…` : filter}": ${tree.shownCount} of ${count}`
+      : '';
+    view.description =
+      [store.origin, age, hidden ? `${hidden} closed hidden` : '', filtered].filter(Boolean).join(' · ') || undefined;
     if (count === 0) {
       status.hide();
       return;
@@ -544,6 +557,24 @@ export async function activate(context: vscode.ExtensionContext): Promise<Cantin
     void vscode.commands.executeCommand('setContext', 'cantinaLens.groupedByFile', mode === 'file');
     void context.workspaceState.update(GROUP_BY_STATE_KEY, mode);
   };
+  const setFilter = (text: string): void => {
+    tree.setFilter(text);
+    updateChrome();
+  };
+  // Called with the text by tests; from the menu and the palette it asks for it.
+  register('cantinaLens.filterFindings', async (arg: unknown) => {
+    const text =
+      typeof arg === 'string'
+        ? arg
+        : await vscode.window.showInputBox({
+            title: 'Filter Findings',
+            prompt: 'Show only the findings that contain every word. Leave empty to show all.',
+            placeHolder: 'Words from the title, reporter, labels, file, severity or status',
+            value: tree.filter,
+          });
+    if (text !== undefined) setFilter(text);
+  });
+  register('cantinaLens.clearFilter', () => setFilter(''));
   register('cantinaLens.groupByFile', () => groupBy('file'));
   register('cantinaLens.groupBySeverity', () => groupBy('severity'));
   register('cantinaLens.connect', connect);
@@ -560,6 +591,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<Cantin
   register('cantinaLens.previousFinding', () => goToFinding(-1));
   register('cantinaLens.revealFinding', async (arg: unknown) => {
     const finding = findingOf(arg);
+    // "Show in list" from the code on a finding the filter hides: the filter gives way.
+    if (finding && !tree.nodeFor(finding.id) && tree.filter && store.get(finding.id)) setFilter('');
     const node = finding && tree.nodeFor(finding.id);
     if (node) await view.reveal(node, { select: true, focus: true, expand: true });
   });

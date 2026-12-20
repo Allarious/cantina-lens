@@ -31,6 +31,13 @@ with Claude about the code you select.
   order they come in the code, with a dot in the colour of the severity. A finding that touches
   two files is listed under both, and clicking it opens its place in the file it is listed
   under. "Group Findings by Severity" switches back. The choice is remembered for each workspace.
+- **Filter the list.** The funnel at the top of the panel ("Filter Findings…" in the command
+  palette) narrows the list to the findings that contain every word you type, in any order and
+  any case, in their title, number, reporter, labels, file path, severity or status. The
+  description is not searched. The panel's title shows the filter and the count ("filter
+  "oracle": 2 of 14"); "Clear Findings Filter", next to the funnel, shows everything again.
+  Only the list is narrowed: highlights and the status bar still cover every finding. The filter
+  lasts until the window is reloaded.
 - **Copy a finding.** Right-click a finding in the panel → "Copy Finding as Markdown" to put its
   title, severity, status, reporter, labels, code locations and description on the clipboard,
   ready to paste into notes or a report draft. The clipboard is only written, never read.

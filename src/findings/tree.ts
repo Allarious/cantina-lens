@@ -2,6 +2,7 @@
 // grouped by file, file → the findings in it → their places.
 
 import * as vscode from 'vscode';
+import { filterFindings, normalizeFilter } from './filter.ts';
 import { groupByFile } from './group.ts';
 import type { FindingsStore } from './store.ts';
 import { findingTooltip } from './summary.ts';
@@ -42,6 +43,9 @@ export class FindingsTree implements vscode.TreeDataProvider<Node> {
   /** The node to reveal for a finding: its only one, or the one under its first file. */
   private findingNodes = new Map<string, FindingNode>();
   private mode: GroupBy;
+  /** The text the list is narrowed to, or "" for everything. Not kept across a reload. */
+  private text = '';
+  private shown = 0;
 
   /** Set by the extension when it knows how to link a finding to the Cantina web app. */
   hasWebLinks = false;
@@ -72,18 +76,38 @@ export class FindingsTree implements vscode.TreeDataProvider<Node> {
     this.changed.fire();
   }
 
+  get filter(): string {
+    return this.text;
+  }
+
+  /** How many of the store's findings the list shows: all of them unless a filter is set. */
+  get shownCount(): number {
+    return this.shown;
+  }
+
+  /** Narrows the list to the findings that match `text`; "" shows them all again. */
+  setFilter(text: string): void {
+    const next = normalizeFilter(text);
+    if (this.text === next) return;
+    this.text = next;
+    this.rebuild();
+    this.changed.fire();
+  }
+
   nodeFor(findingId: string): Node | undefined {
     return this.findingNodes.get(findingId);
   }
 
   private rebuild(): void {
+    const findings = filterFindings(this.store.findings, this.text);
+    this.shown = findings.length;
     if (this.mode === 'file') {
-      this.groups = groupByFile(this.store.findings).map((group) => ({ kind: 'file' as const, ...group }));
+      this.groups = groupByFile(findings).map((group) => ({ kind: 'file' as const, ...group }));
     } else {
       this.groups = SEVERITIES.map((severity) => ({
         kind: 'severity' as const,
         severity,
-        findings: this.store.findings
+        findings: findings
           .filter((finding) => finding.severity === severity)
           .sort((a, b) => (a.number ?? Infinity) - (b.number ?? Infinity)),
       })).filter((group) => group.findings.length > 0);

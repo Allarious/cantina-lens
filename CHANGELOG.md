@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.1.17 (2026-12-20)
+
+- New: filter the findings panel by text. Click the funnel at the top of the panel (or run
+  "Filter Findings…") and type a few words: only the findings that contain every word in their
+  title, number, reporter, labels, file path, severity or status stay in the list. The panel's
+  title shows the filter and how many findings match ("filter "oracle": 2 of 14"), and a
+  "Clear Findings Filter" button appears next to the funnel while a filter is on.
+- The filter narrows the list only: highlights in the code and the status bar count are
+  unchanged, and "Show Finding in List" on a finding the filter hides clears the filter.
+
 ## 0.1.16 (2026-12-18)
 
 - New: in the side chat, a reply that you stopped or that failed now has a "Send again" button
