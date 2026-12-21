@@ -526,6 +526,37 @@ async function main(step) {
     assert.equal(await chat.retry(), false, 'a new chat has nothing to send again');
   });
 
+  await step('a line named with no file is a link while exactly one file is attached', async () => {
+    editor = await vscode.window.showTextDocument(vscode.Uri.file(path.join(workspace, 'src/Vault.sol')), { viewColumn: vscode.ViewColumn.One });
+    editor.selection = new vscode.Selection(19, 0, 21, 0);
+    await vscode.commands.executeCommand('cantinaLens.discussSelection');
+    // The stand-in CLI answers LINES with "Look at line 20, then at lines 18-23."
+    await chat.send('LINES');
+    assert.ok(chat.messages[1].text.endsWith('Look at line 20, then at lines 18-23.'), chat.messages[1].text);
+    // The selection and the finding that touches it are both in src/Vault.sol: one file.
+    assert.equal(chat.messages[1].file, 'src/Vault.sol');
+    // The attached selection (1), the file that was read (1) and the two places the reply names (2).
+    await until(() => chat.rendered === 2 && chat.renderedLinks === 4, `4 links to code (got ${chat.renderedLinks})`);
+
+    // A finding in another file joins the conversation: from here on "line 20" could be in either.
+    await vscode.commands.executeCommand('cantinaLens.discussFinding', ID(4));
+    await chat.send('LINES');
+    assert.equal(chat.messages[3].file, undefined);
+    // The earlier reply keeps its two links; the new one adds only the file that was read.
+    assert.equal(chat.messages[1].file, 'src/Vault.sol');
+    await until(() => chat.rendered === 4 && chat.renderedLinks === 5, `5 links to code (got ${chat.renderedLinks})`);
+
+    // A new conversation starts with no files.
+    await vscode.commands.executeCommand('cantinaLens.newChat');
+    await until(() => chat.rendered === 0, 'an empty chat');
+    await vscode.commands.executeCommand('cantinaLens.discussFinding', ID(4));
+    await chat.send('LINES');
+    assert.equal(chat.messages[1].file, 'src/Oracle.sol');
+    await until(() => chat.rendered === 2 && chat.renderedLinks === 3, `3 links to code (got ${chat.renderedLinks})`);
+    await vscode.commands.executeCommand('cantinaLens.newChat');
+    await until(() => chat.rendered === 0, 'an empty chat');
+  });
+
   await step('a rewritten findings file is picked up without a reload', async () => {
     const file = path.join(workspace, '.cantina/findings.json');
     const list = JSON.parse(fs.readFileSync(file, 'utf8'));

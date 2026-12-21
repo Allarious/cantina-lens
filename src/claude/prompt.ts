@@ -152,6 +152,12 @@ export function attachmentLabel(attachment: Attachment): string {
   return startLine === endLine ? `${path}:${startLine}` : `${path}:${startLine}-${endLine}`;
 }
 
+/** The files an attachment is about: the file of selected code, or the files a finding points at. */
+export function attachmentFiles(attachment: Attachment): string[] {
+  const paths = attachment.kind === 'code' ? [attachment.path] : attachment.finding.relatedFiles.map((file) => file.path);
+  return paths.map((path) => path.replace(/^\.\//, '')).filter(Boolean);
+}
+
 export function buildPrompt(question: string, attachments: readonly Attachment[], mode: ChatMode = 'discuss'): string {
   const blocks: string[] = [modeLine(mode)];
   for (const attachment of attachments) {

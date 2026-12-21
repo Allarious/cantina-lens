@@ -48,6 +48,9 @@ with Claude about the code you select.
   those lines selected. A link shows the file name and the lines (`Vault.sol:18-23`), however long
   the path is; hover for the whole path. Folders appear only when a reply refers to two files with
   the same name. The chips for attached code and the "Read …" lines under a reply are links too.
+  When exactly one file is attached to the conversation, "line 20" or "lines 18-23" with no file
+  name links to that file as well; with more than one file, or when the reply names another file,
+  it stays text, because the chat would have to guess.
 - **Tutor mode.** Select code, then right-click → "Teach Me This Code (Socratic Tutor)". Instead
   of explaining the code, Claude teaches it by asking you questions. See [Tutor mode](#tutor-mode).
 

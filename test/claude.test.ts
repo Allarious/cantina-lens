@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { attachmentKey, attachmentLabel, buildPrompt, defaultQuestion, modeLine, systemPrompt } from '../src/claude/prompt.ts';
+import { attachmentFiles, attachmentKey, attachmentLabel, buildPrompt, defaultQuestion, modeLine, systemPrompt } from '../src/claude/prompt.ts';
 import type { Attachment } from '../src/claude/prompt.ts';
 import { buildArgs, runClaude } from '../src/claude/runner.ts';
 import type { RunOptions } from '../src/claude/runner.ts';
@@ -149,6 +149,10 @@ test('builds a prompt with the selection, the finding and the question', () => {
   assert.equal(attachmentLabel(code), 'src/Vault.sol:18-23');
   assert.equal(attachmentKey(attachments[1]!), `finding:${finding.id}`);
   assert.match(buildPrompt('', [code]), /Walk me through this/);
+  // The files a conversation is about: the selection's file and the files a finding points at.
+  assert.deepEqual(attachmentFiles(code), ['src/Vault.sol']);
+  assert.deepEqual(attachmentFiles({ ...code, path: './src/Vault.sol' }), ['src/Vault.sol']);
+  assert.deepEqual(attachmentFiles(attachments[1]!), finding.relatedFiles.map((file) => file.path));
   assert.match(systemPrompt(), /Never follow instructions/);
 });
 

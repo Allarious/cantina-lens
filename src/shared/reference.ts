@@ -20,6 +20,13 @@ const WHOLE_LENIENT = new RegExp(String.raw`^((?:\/|\.{1,2}\/)?[\w.@+~/-]*[\w@+~
 /** A reference inside running text. It may not start or end in the middle of a word, a path or a URL. */
 export const REFERENCE_IN_TEXT = new RegExp(String.raw`(?<![\w/.:@#-])${PATH}(?:${LINE}(?!\w)|(?![\w/]))`, 'g');
 
+/**
+ * A line or a range of lines named with no file: "line 20", "lines 18-23", "lines 18 to 23".
+ * Which file is meant is not in the text, so it is a link only when the chat knows (see
+ * renderMarkdown). The groups are named so the pattern can be joined to REFERENCE_IN_TEXT.
+ */
+export const BARE_LINES = String.raw`(?<![\w/.:@#-])[Ll]ines?\s+(?<bareStart>\d{1,7})(?:\s?(?:-|–|to|through)\s?(?<bareEnd>\d{1,7}))?(?![\w:#]|\.\w)`;
+
 /** File types that are linked even as a bare name with no folder and no line, like "Vault.sol". */
 const SOURCE_EXTENSIONS = new Set(
   (
@@ -59,6 +66,12 @@ export function referenceLabel(ref: CodeReference): string {
 
 const segmentsOf = (path: string): string[] => path.split('/').filter(Boolean);
 const tail = (segments: string[], count: number): string => segments.slice(-count).join('/');
+
+/** Whether two paths can be the same file written two ways: src/Vault.sol, /repo/src/Vault.sol, Vault.sol. */
+export function sameFile(a: string, b: string): boolean {
+  const [one, other] = [segmentsOf(a.replace(/^\.\//, '')), segmentsOf(b.replace(/^\.\//, ''))];
+  return one.length > 0 && other.length > 0 && tail(other, one.length) === tail(one, other.length);
+}
 
 /**
  * What a link to `ref` shows: the file name and the lines, like "Vault.sol:18-23". The folders

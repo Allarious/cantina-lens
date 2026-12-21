@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.18 (2026-12-21)
+
+- In the side chat, "line 20" or "lines 18-23" in a reply is now a link even when Claude leaves
+  out the file, as long as the conversation has exactly one file attached: click it to open that
+  file with those lines selected. The tooltip shows the file it goes to.
+- Nothing is guessed: when more than one file is attached, or the reply itself names another
+  file, such a line stays plain text.
+
 ## 0.1.17 (2026-12-20)
 
 - New: filter the findings panel by text. Click the funnel at the top of the panel (or run

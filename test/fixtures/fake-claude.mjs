@@ -51,8 +51,10 @@ emit({
 emit({ type: 'user', parent_tool_use_id: null, message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'toolu_1', content: '...' }] } });
 
 // Second assistant message: the answer.
-const answer =
-  `You asked: **${question}**\n\n\`\`\`solidity\nbalances[msg.sender] -= amount;\n\`\`\`\n\n` +
+const answer = question === 'LINES'
+  // Lines named with no file, for testing that they link only when one file is attached.
+  ? 'Look at line 20, then at lines 18-23.'
+  : `You asked: **${question}**\n\n\`\`\`solidity\nbalances[msg.sender] -= amount;\n\`\`\`\n\n` +
   'The call is at `src/Vault.sol:20`, before [the balance update](src/Vault.sol#L22).';
 emit({ type: 'stream_event', event: { type: 'message_start', message: {} }, parent_tool_use_id: null });
 for (let i = 0; i < answer.length; i += 9) delta(answer.slice(i, i + 9));

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { codeBlocks, renderMarkdown } from '../src/shared/markdown.ts';
-import { parseReference, shortLabel } from '../src/shared/reference.ts';
+import { parseReference, sameFile, shortLabel } from '../src/shared/reference.ts';
 
 test('renders the Markdown a reply usually contains', () => {
   const html = renderMarkdown(
@@ -127,6 +127,60 @@ test('what is not a file is not a link, and a link never carries an address', ()
   assert.ok(!/\bhref=/.test(link));
   assert.ok(!/<b>/.test(link));
   assert.equal(links(link).length, 2);
+});
+
+test('a line named with no file links to the one file the conversation is about', () => {
+  const file = 'src/Vault.sol';
+  const html = renderMarkdown(
+    [
+      'The call on line 20 comes first. **Lines 18-23** are the whole function, and lines 30 to 32 the event.',
+      '- see line 7, in `Vault.sol`, and src/Vault.sol:9',
+      '`line 5` is code, and so is',
+      '```',
+      'line 6',
+      '```',
+    ].join('\n'),
+    file,
+  );
+  assert.deepEqual(links(html), [
+    [file, '20', '20', 'line 20'],
+    [file, '18', '23', 'Lines 18-23'],
+    [file, '30', '32', 'lines 30 to 32'],
+    [file, '7', '7', 'line 7'],
+    ['Vault.sol', undefined, undefined, 'Vault.sol'],
+    [file, '9', '9', 'Vault.sol:9'],
+  ]);
+  assert.ok(html.includes('title="Open src/Vault.sol:18-23">Lines 18-23</a>'));
+  // The text reads as it did; only the words naming the lines are the link.
+  assert.ok(html.includes('<strong><a class="ref"'));
+  assert.ok(html.includes('The call on <a class="ref"'));
+});
+
+test('a line named with no file stays text when the file would be a guess', () => {
+  const text = 'Look at line 20, then at lines 18-23.';
+  // No file, or more than one, is attached: the chat passes no file.
+  assert.deepEqual(links(renderMarkdown(text)), []);
+  assert.equal(renderMarkdown(text), `<p>${text}</p>`);
+  // The reply names another file: the line could be in either.
+  const mixed = renderMarkdown(`${text} Compare src/Oracle.sol:9.`, 'src/Vault.sol');
+  assert.deepEqual(links(mixed), [['src/Oracle.sol', '9', '9', 'Oracle.sol:9']]);
+  assert.ok(mixed.startsWith(`<p>${text} Compare <a`));
+  assert.ok(!mixed.includes('\u0000'));
+  // What only looks like it: other words, no number, line 0, a version, a longer token.
+  const not = 'Outline 20, deadline 3, the line is long, line 0, line 20th, line 1.5x, guideline 4, line 12345678, line 20:5.';
+  assert.deepEqual(links(renderMarkdown(not, 'src/Vault.sol')), []);
+  // A range written backwards is its first line, as with a path.
+  assert.deepEqual(links(renderMarkdown('lines 23-18', 'a.sol')), [['a.sol', '23', '23', 'lines 23-18']]);
+  // The file comes from the extension, but is escaped like everything else.
+  assert.ok(!renderMarkdown('line 2', 'a"><b>.sol').includes('<b>'));
+});
+
+test('sameFile tells one file written two ways from two files', () => {
+  assert.equal(sameFile('src/Vault.sol', '/repo/src/Vault.sol'), true);
+  assert.equal(sameFile('Vault.sol', './src/Vault.sol'), true);
+  assert.equal(sameFile('src/Vault.sol', 'lib/Vault.sol'), false);
+  assert.equal(sameFile('src/Vault.sol', 'src/Oracle.sol'), false);
+  assert.equal(sameFile('', 'src/Vault.sol'), false);
 });
 
 test('parses the forms a reference takes', () => {

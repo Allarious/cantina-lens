@@ -16,6 +16,8 @@ interface Message {
   note?: string;
   pending?: boolean;
   retry?: boolean;
+  /** The one file the conversation was about when this reply was written, if exactly one. */
+  file?: string;
 }
 
 interface State {
@@ -153,7 +155,7 @@ function renderAll(): void {
       for (const tool of message.tools ?? []) tools.append(toolLine(tool));
       const body = el('div', 'body markdown');
       // renderMarkdown escapes its input; nothing in a reply reaches the page as live HTML.
-      body.innerHTML = renderMarkdown(message.text);
+      body.innerHTML = renderMarkdown(message.text, message.file);
       wrap.append(tools, body);
       if (message.pending) {
         const pending = el('div', 'pending', message.text ? '' : 'Thinking…');
@@ -206,7 +208,7 @@ function drawLive(): void {
   const last = state.messages[state.messages.length - 1];
   if (!last || !liveBody) return;
   const stick = nearBottom();
-  liveBody.innerHTML = renderMarkdown(last.text);
+  liveBody.innerHTML = renderMarkdown(last.text, last.file);
   if (livePending) livePending.textContent = '';
   if (stick) list.scrollTop = list.scrollHeight;
 }

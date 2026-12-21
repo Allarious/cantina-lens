@@ -1,7 +1,7 @@
 // The side chat: a panel that opens beside the code and talks to the Claude CLI.
 
 import * as vscode from 'vscode';
-import { attachmentKey, attachmentLabel, buildPrompt, defaultQuestion, systemPrompt } from './prompt.ts';
+import { attachmentFiles, attachmentKey, attachmentLabel, buildPrompt, defaultQuestion, systemPrompt } from './prompt.ts';
 import type { Attachment, ChatMode } from './prompt.ts';
 import { runClaude } from './runner.ts';
 import type { RunHandle } from './runner.ts';
@@ -24,6 +24,12 @@ export interface ChatMessage {
   pending?: boolean;
   /** The reply was stopped or failed, so its question can be sent again. */
   retry?: boolean;
+  /**
+   * On a reply: the one file attached to the conversation when it was written, if there was
+   * exactly one. "line 20" in the reply then links to that file. A reply keeps its own, so
+   * attaching a second file later does not change what an earlier reply points at.
+   */
+  file?: string;
 }
 
 export interface ChatSettings {
@@ -72,6 +78,8 @@ export class ChatPanel {
   private chatMode: ChatMode = 'discuss';
   /** The last message as it went out, kept so that it can be sent again as it was. */
   private lastSent: { question: string; attachments: Attachment[]; mode: ChatMode } | undefined;
+  /** Every file attached to this conversation so far. */
+  private readonly files = new Set<string>();
   private sessionId: string | undefined;
   private run: RunHandle | undefined;
   private idle: Array<() => void> = [];
@@ -215,6 +223,7 @@ export class ChatPanel {
     this.run?.cancel();
     this.messages.length = 0;
     this.attachments = [];
+    this.files.clear();
     this.sessionId = undefined;
     this.lastSent = undefined;
     this.sync();
@@ -251,7 +260,9 @@ export class ChatPanel {
 
   private async dispatch(question: string, attachments: readonly Attachment[], mode: ChatMode): Promise<void> {
     this.messages.push({ role: 'user', text: question, mode, chips: attachments.map(attachmentLabel) });
+    for (const attachment of attachments) for (const file of attachmentFiles(attachment)) this.files.add(file);
     const reply: ChatMessage = { role: 'assistant', text: '', tools: [], pending: true };
+    if (this.files.size === 1) [reply.file] = this.files;
     this.messages.push(reply);
 
     const { claudePath, model, cwd } = this.settings();

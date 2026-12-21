@@ -6,8 +6,11 @@
 // <a class="ref"> with no href: the chat's own script reports a click to the extension, which
 // opens the file only if it is inside the workspace. A link shows the file name and the lines
 // (Vault.sol:20), with the whole path in its tooltip.
+//
+// "line 20" with no file is a link too, but only when the chat says which file the conversation
+// is about and the reply names no other file. Otherwise it stays text: nothing is guessed.
 
-import { REFERENCE_IN_TEXT, parseReference, referenceLabel, shortLabel } from './reference.ts';
+import { BARE_LINES, REFERENCE_IN_TEXT, parseReference, referenceLabel, sameFile, shortLabel } from './reference.ts';
 import type { CodeReference } from './reference.ts';
 
 export function escapeHtml(text: string): string {
@@ -33,8 +36,15 @@ export function referenceLink(ref: CodeReference, label: string): string {
  * other files the message refers to (see shortLabel), which is only known once all of it has
  * been read, so each leaves a numbered slot that is filled in at the end.
  */
-type Slots = CodeReference[];
+interface Slots extends Array<CodeReference> {
+  /** The one file the conversation is about, when there is exactly one. */
+  file?: string;
+  /** Lines named with no file ("line 20"), as [first line, last line, the text as escaped HTML]. */
+  bare?: Array<[number, number, string]>;
+}
 const SLOT = /\u0000(\d+)\u0000/g;
+const BARE_SLOT = /\u0000b(\d+)\u0000/g;
+const REFERENCE_OR_BARE_LINES = new RegExp(`${REFERENCE_IN_TEXT.source}|${BARE_LINES}`, 'g');
 
 function shortLink(ref: CodeReference, slots: Slots, asCode: boolean): string {
   const slot = `\u0000${slots.push(ref) - 1}\u0000`;
@@ -43,10 +53,19 @@ function shortLink(ref: CodeReference, slots: Slots, asCode: boolean): string {
 
 function fillSlots(html: string, slots: Slots): string {
   const paths = slots.map((ref) => ref.path);
-  return html.replace(SLOT, (_, index: string) => {
-    const ref = slots[Number(index)];
-    return ref ? escapeHtml(shortLabel(ref, paths)) : '';
-  });
+  const file = slots.file;
+  // "line 20" means the conversation's file only while the reply names no other file. Once it
+  // does, the line could be in either, and a link to the wrong one is worse than none.
+  const known = file !== undefined && paths.every((path) => sameFile(path, file));
+  return html
+    .replace(BARE_SLOT, (_, index: string) => {
+      const [startLine, endLine, text] = slots.bare?.[Number(index)] ?? [0, 0, ''];
+      return known && file !== undefined ? referenceLink({ path: file, startLine, endLine }, text) : text;
+    })
+    .replace(SLOT, (_, index: string) => {
+      const ref = slots[Number(index)];
+      return ref ? escapeHtml(shortLabel(ref, paths)) : '';
+    });
 }
 
 function emphasis(text: string): string {
@@ -58,9 +77,26 @@ function emphasis(text: string): string {
 /** Running text. References to code written out in it, like src/Vault.sol:20, become links. */
 function plain(text: string, slots: Slots): string {
   // The characters a reference is made of are not changed by escaping, so it can be found afterwards.
-  return emphasis(text).replace(REFERENCE_IN_TEXT, (found) => {
-    const ref = parseReference(found);
-    return ref ? shortLink(ref, slots, false) : found;
+  const html = emphasis(text);
+  if (slots.file === undefined) {
+    return html.replace(REFERENCE_IN_TEXT, (found) => {
+      const ref = parseReference(found);
+      return ref ? shortLink(ref, slots, false) : found;
+    });
+  }
+  // One pass for both, so that "line 20" is never looked for inside a link already made.
+  return html.replace(REFERENCE_OR_BARE_LINES, (found: string, ...rest: unknown[]) => {
+    const groups = rest[rest.length - 1] as { bareStart?: string; bareEnd?: string };
+    if (groups.bareStart === undefined) {
+      const ref = parseReference(found);
+      return ref ? shortLink(ref, slots, false) : found;
+    }
+    const start = Number(groups.bareStart);
+    const end = Number(groups.bareEnd ?? 0);
+    if (!start) return found;
+    // Whether it becomes a link is decided once the whole reply has been read (see fillSlots).
+    const bare = (slots.bare ??= []);
+    return `\u0000b${bare.push([start, end >= start ? end : start, found]) - 1}\u0000`;
   });
 }
 
@@ -142,11 +178,16 @@ export function codeBlocks(source: string): string[] {
   return blocks;
 }
 
-export function renderMarkdown(source: string): string {
+/**
+ * `file` is the one file the conversation is about, if there is exactly one: with it, lines
+ * named with no file ("line 20", "lines 18-23") link to that file.
+ */
+export function renderMarkdown(source: string, file?: string): string {
   // NUL marks a slot (see Slots), so none may come in with the text.
   const lines = source.replace(/\u0000/g, '').replace(/\r\n?/g, '\n').split('\n');
   const out: string[] = [];
   const slots: Slots = [];
+  if (file) slots.file = file;
   const inline = (text: string): string => inlineText(text, slots);
   let paragraph: string[] = [];
   const flush = (): void => {
