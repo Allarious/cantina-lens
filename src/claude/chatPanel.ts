@@ -45,6 +45,9 @@ export type OpenReference = (ref: CodeReference, chatColumn: vscode.ViewColumn |
 const SIGN_IN_HINT =
   'The Claude CLI is not signed in. Open a terminal, run "claude", sign in with /login, then send this again.';
 
+/** What the "Show progress" button sends. The tutor's instructions name this request. */
+export const PROGRESS_REQUEST = 'Show progress.';
+
 export class ChatPanel {
   static current: ChatPanel | undefined;
 
@@ -72,6 +75,8 @@ export class ChatPanel {
   renderedCopyButtons = 0;
   /** How many "Send again" buttons the webview last reported having drawn. */
   renderedRetryButtons = 0;
+  /** Whether the webview last reported showing the "Show progress" button. */
+  renderedProgressButton = false;
 
   private readonly panel: vscode.WebviewPanel;
   private attachments: Attachment[] = [];
@@ -114,6 +119,7 @@ export class ChatPanel {
           this.renderedTutorTags = message.tutorTags ?? 0;
           this.renderedCopyButtons = message.copyButtons ?? 0;
           this.renderedRetryButtons = message.retryButtons ?? 0;
+          this.renderedProgressButton = message.progressButton === true;
           break;
         case 'open':
           // What arrives is text from a reply. Only its shape is trusted here; whether the
@@ -143,6 +149,10 @@ export class ChatPanel {
         case 'retry':
           // The webview only says "again"; what is sent again is what this side kept.
           void this.retry();
+          break;
+        case 'progress':
+          // The webview only says "progress"; the words that go to Claude are chosen here.
+          void this.showProgress();
           break;
         case 'new':
           this.reset();
@@ -258,6 +268,18 @@ export class ChatPanel {
     return true;
   }
 
+  /**
+   * Asks the tutor where the session stands: the skill map with a level per subskill. It is an
+   * ordinary message in tutor mode, sent for the user so that they need not remember the words.
+   * It goes out on its own: what is attached for the next message stays in the input box.
+   */
+  async showProgress(): Promise<boolean> {
+    if (this.run || this.chatMode !== 'tutor' || !this.messages.some((m) => m.mode === 'tutor')) return false;
+    this.lastSent = { question: PROGRESS_REQUEST, attachments: [], mode: 'tutor' };
+    await this.dispatch(PROGRESS_REQUEST, [], 'tutor');
+    return true;
+  }
+
   private async dispatch(question: string, attachments: readonly Attachment[], mode: ChatMode): Promise<void> {
     this.messages.push({ role: 'user', text: question, mode, chips: attachments.map(attachmentLabel) });
     for (const attachment of attachments) for (const file of attachmentFiles(attachment)) this.files.add(file);
@@ -350,6 +372,7 @@ interface WebviewMessage {
   tutorTags?: number;
   copyButtons?: number;
   retryButtons?: number;
+  progressButton?: unknown;
   path?: unknown;
   startLine?: unknown;
   endLine?: unknown;
@@ -378,6 +401,7 @@ function html(webview: vscode.Webview, extensionUri: vscode.Uri): string {
   <header>
     <span class="title">Side chat</span>
     <span class="actions">
+      <button id="progress" class="quiet" hidden title="Ask the tutor for your progress: the skill map so far, with a level for each subskill">Show progress</button>
       <button id="tutor" class="quiet toggle" aria-pressed="false" title="Tutor mode: Claude teaches the attached code by asking you questions, one at a time">Tutor</button>
       <button id="new" class="quiet" title="Start a new conversation">New chat</button>
     </span>

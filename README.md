@@ -152,7 +152,11 @@ In tutor mode Claude:
   gave, and re-tests earlier subskills without warning;
 - leads you to a weakness in the code, or to an attached Cantina finding, without stating it first.
 
-You can say `show progress`, `harder`, `easier`, `just tell me` (a direct answer to the current
+While tutor mode is on and a session is under way, the chat's header has a **Show progress**
+button: it asks the tutor for the skill map so far, as a message of its own, and leaves whatever
+you have attached for your next message where it is.
+
+You can also say `show progress`, `harder`, `easier`, `just tell me` (a direct answer to the current
 question only) and `save state` (a block you can paste into a new chat after `resume from:`)
 at any time. "Discuss Selection with Claude" adds more code to the session without leaving the mode.
 

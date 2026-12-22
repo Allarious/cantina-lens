@@ -55,6 +55,7 @@ const input = byId<HTMLTextAreaElement>('input');
 const sendButton = byId<HTMLButtonElement>('send');
 const newButton = byId<HTMLButtonElement>('new');
 const tutorButton = byId<HTMLButtonElement>('tutor');
+const progressButton = byId<HTMLButtonElement>('progress');
 const hint = byId('hint');
 
 let state: State = { messages: [], attachments: [], busy: false, mode: 'discuss' };
@@ -189,6 +190,10 @@ function renderAll(): void {
   const tutoring = state.mode === 'tutor';
   tutorButton.textContent = tutoring ? 'Tutor: on' : 'Tutor';
   tutorButton.setAttribute('aria-pressed', String(tutoring));
+  // There is progress to show once something was taught, and it can be asked for while tutor
+  // mode is on: in the ordinary mode the same words would get an ordinary answer.
+  progressButton.hidden = !tutoring || !state.messages.some((message) => message.mode === 'tutor');
+  progressButton.disabled = state.busy;
   input.placeholder = MODE_TEXT[state.mode].placeholder;
   hint.textContent = MODE_TEXT[state.mode].hint;
   if (stick) list.scrollTop = list.scrollHeight;
@@ -200,6 +205,7 @@ function renderAll(): void {
     tutorTags: list.querySelectorAll('.msg.user .mode-tag').length,
     copyButtons: list.querySelectorAll('button.copy').length,
     retryButtons: list.querySelectorAll('button.retry').length,
+    progressButton: !progressButton.hidden,
   });
 }
 
@@ -285,6 +291,7 @@ list.addEventListener('click', (event) => {
 
 sendButton.addEventListener('click', submit);
 newButton.addEventListener('click', () => host.postMessage({ type: 'new' }));
+progressButton.addEventListener('click', () => host.postMessage({ type: 'progress' }));
 tutorButton.addEventListener('click', () =>
   host.postMessage({ type: 'mode', mode: state.mode === 'tutor' ? 'discuss' : 'tutor' }),
 );

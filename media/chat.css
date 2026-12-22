@@ -308,6 +308,16 @@ button.quiet {
   font-size: 0.9em;
 }
 
+/* A button that does not apply right now takes no room, and one that must wait looks it. */
+button[hidden] {
+  display: none;
+}
+
+button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
 /* A reference to code that opens the file when clicked. */
 a.ref {
   color: var(--vscode-textLink-foreground);

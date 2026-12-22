@@ -455,19 +455,49 @@ async function main(step) {
     assert.equal(systemOf(taught), systemOf(start));
     assert.ok(taught.prompt.endsWith('Why is that unsafe?'));
     assert.equal(chat.messages.at(-2).text, 'Why is that unsafe?', 'the marker is not shown in the chat');
+
+    // While tutor mode is on and something was taught, the header offers "Show progress". It
+    // sends the request as a tutor-mode message of its own and leaves the next message's
+    // attachments where they are.
+    await until(() => chat.renderedMode === 'tutor' && chat.renderedProgressButton, 'the Show progress button');
+    editor = await vscode.window.showTextDocument(editor.document);
+    editor.selection = new vscode.Selection(30, 0, 30, 5);
+    await vscode.commands.executeCommand('cantinaLens.discussSelection');
+    const waiting = chat.pendingAttachments.length;
+    assert.ok(waiting > 0);
+    assert.equal(await chat.showProgress(), true);
+    const progress = calls()[6];
+    assert.equal(modeOf(progress), 'tutor');
+    assert.equal(progress.args[progress.args.indexOf('--resume') + 1], FAKE_SESSION);
+    assert.ok(progress.prompt.endsWith('Show progress.'));
+    assert.ok(!progress.prompt.includes('<selection'), 'nothing is attached to the request');
+    assert.equal(chat.messages.at(-2).text, 'Show progress.');
+    assert.equal(chat.messages.at(-2).mode, 'tutor');
+    assert.equal(chat.pendingAttachments.length, waiting, 'what waits for the next message still waits');
+    // In the ordinary mode the button is gone and the request is not sent.
     chat.setMode('discuss');
+    await until(() => chat.renderedMode === 'discuss' && !chat.renderedProgressButton, 'no Show progress in the ordinary mode');
+    assert.equal(await chat.showProgress(), false);
+    assert.equal(calls().length, 7);
 
     // Each message keeps the mode it went out in, and the chat marks the ones sent in tutor
     // mode, whatever the Tutor button says now.
-    const sent = chat.messages.filter((m) => m.role === 'user').slice(-4);
-    assert.deepEqual(sent.map((m) => m.mode), ['tutor', 'tutor', 'discuss', 'tutor']);
+    const sent = chat.messages.filter((m) => m.role === 'user').slice(-5);
+    assert.deepEqual(sent.map((m) => m.mode), ['tutor', 'tutor', 'discuss', 'tutor', 'tutor']);
     assert.ok(chat.messages.every((m) => m.role === 'user' || m.mode === undefined), 'replies carry no mode');
     const tutored = chat.messages.filter((m) => m.mode === 'tutor').length;
-    assert.equal(tutored, 3);
-    await until(() => chat.renderedMode === 'discuss' && chat.renderedTutorTags === 3, `3 Tutor tags (got ${chat.renderedTutorTags})`);
+    assert.equal(tutored, 4);
+    await until(() => chat.renderedMode === 'discuss' && chat.renderedTutorTags === 4, `4 Tutor tags (got ${chat.renderedTutorTags})`);
     await vscode.commands.executeCommand('cantinaLens.newChat');
     await until(() => chat.rendered === 0, 'an empty chat');
     assert.equal(chat.renderedTutorTags, 0);
+    // A new chat in tutor mode has taught nothing yet, so there is no progress to ask for.
+    chat.setMode('tutor');
+    await until(() => chat.renderedMode === 'tutor', 'the webview to show tutor mode');
+    assert.equal(chat.renderedProgressButton, false);
+    assert.equal(await chat.showProgress(), false);
+    chat.setMode('discuss');
+    await until(() => chat.renderedMode === 'discuss', 'the webview to show the ordinary mode');
   });
 
   await step('a failed or stopped reply can be sent again, as it first went out', async () => {

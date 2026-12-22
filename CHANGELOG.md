@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.19 (2026-12-22)
+
+- New: while tutor mode is on and a tutoring session is under way, the side chat's header has a
+  "Show progress" button. One click asks the tutor for your skill map so far, with a level for
+  each subskill, so you need not remember the words to type.
+- The request goes out as a tutor-mode message of its own: code or findings you have attached
+  for your next message stay in the input box. The button is hidden in the ordinary mode and
+  in a chat where nothing was taught yet, and greyed out while Claude is answering.
+
 ## 0.1.18 (2026-12-21)
 
 - In the side chat, "line 20" or "lines 18-23" in a reply is now a link even when Claude leaves
