@@ -48,8 +48,23 @@ const SIGN_IN_HINT =
 /** What the "Show progress" button sends. The tutor's instructions name this request. */
 export const PROGRESS_REQUEST = 'Show progress.';
 
+/**
+ * A conversation as it stood when its panel was closed. Kept in memory only, so it lasts until
+ * the window is reloaded and never reaches the disk.
+ */
+interface ClosedChat {
+  messages: ChatMessage[];
+  attachments: Attachment[];
+  files: string[];
+  mode: ChatMode;
+  sessionId: string | undefined;
+  lastSent: { question: string; attachments: Attachment[]; mode: ChatMode } | undefined;
+}
+
 export class ChatPanel {
   static current: ChatPanel | undefined;
+  /** What the last panel held when it was closed. The next panel to open picks it up. */
+  private static closed: ClosedChat | undefined;
 
   static show(context: vscode.ExtensionContext, settings: () => ChatSettings, open: OpenReference): ChatPanel {
     if (ChatPanel.current) {
@@ -88,12 +103,25 @@ export class ChatPanel {
   private sessionId: string | undefined;
   private run: RunHandle | undefined;
   private idle: Array<() => void> = [];
+  /** Set once the panel is closed: nothing may be posted to its webview after that. */
+  private disposed = false;
   private readonly settings: () => ChatSettings;
   private readonly open: OpenReference;
 
   private constructor(context: vscode.ExtensionContext, settings: () => ChatSettings, open: OpenReference) {
     this.settings = settings;
     this.open = open;
+    // Closing the panel is easy to do by accident. The conversation that was in it comes back.
+    const closed = ChatPanel.closed;
+    ChatPanel.closed = undefined;
+    if (closed) {
+      this.messages.push(...closed.messages);
+      this.attachments = closed.attachments;
+      for (const file of closed.files) this.files.add(file);
+      this.chatMode = closed.mode;
+      this.sessionId = closed.sessionId;
+      this.lastSent = closed.lastSent;
+    }
     const roots = ['dist', 'media'].map((dir) => vscode.Uri.joinPath(context.extensionUri, dir));
     this.panel = vscode.window.createWebviewPanel(
       'cantinaLens.chat',
@@ -166,9 +194,32 @@ export class ChatPanel {
       }
     });
     this.panel.onDidDispose(() => {
+      this.disposed = true;
+      // A reply cut short by closing the panel is a stopped reply: it can be sent again. It is
+      // settled here, not when the CLI exits, because by then another panel may hold it.
+      const last = this.messages[this.messages.length - 1];
+      if (this.run && last?.pending) {
+        last.pending = false;
+        last.note = 'Stopped.';
+        last.retry = true;
+      }
       this.run?.cancel();
-      if (ChatPanel.current === this) ChatPanel.current = undefined;
+      if (ChatPanel.current !== this) return;
+      ChatPanel.current = undefined;
+      ChatPanel.closed = {
+        messages: [...this.messages],
+        attachments: this.attachments,
+        files: [...this.files],
+        mode: this.chatMode,
+        sessionId: this.sessionId,
+        lastSent: this.lastSent,
+      };
     });
+  }
+
+  /** Closes the panel. The conversation is kept for the next time the side chat is opened. */
+  close(): void {
+    this.panel.dispose();
   }
 
   get pendingAttachments(): readonly Attachment[] {
@@ -312,6 +363,15 @@ export class ChatPanel {
   }
 
   private onEvent(reply: ChatMessage, event: ChatEvent): void {
+    if (this.disposed) {
+      // The panel was closed while Claude was answering, and the reply is already settled as
+      // stopped. All that is left is to let go of the run.
+      if (event.type === 'done') {
+        this.run = undefined;
+        for (const resolve of this.idle.splice(0)) resolve();
+      }
+      return;
+    }
     switch (event.type) {
       case 'init':
         this.sessionId = event.sessionId;
@@ -351,6 +411,7 @@ export class ChatPanel {
   }
 
   private sync(): void {
+    if (this.disposed) return;
     void this.panel.webview.postMessage({
       type: 'state',
       messages: this.messages,

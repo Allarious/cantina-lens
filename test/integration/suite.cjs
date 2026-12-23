@@ -587,6 +587,66 @@ async function main(step) {
     await until(() => chat.rendered === 0, 'an empty chat');
   });
 
+  await step('closing the side chat and opening it again brings the conversation back', async () => {
+    const ready = (panel) =>
+      until(() => Promise.race([panel.ready.then(() => true), new Promise((r) => setTimeout(() => r(false), 100))]), 'the webview', 20000);
+    const reopen = async (closing) => {
+      closing.close();
+      await until(() => api.chat() === undefined, 'the side chat to close');
+      await vscode.commands.executeCommand('cantinaLens.openChat');
+      const opened = api.chat();
+      assert.ok(opened && opened !== closing, 'a new panel opened');
+      await ready(opened);
+      return opened;
+    };
+    const before = calls().length;
+    assert.equal(chat.messages.length, 0);
+    await vscode.commands.executeCommand('cantinaLens.discussFinding', ID(4));
+    await chat.send('Is this reentrant?');
+    // Left in the input box for the next message, and the mode switched: both must survive.
+    await vscode.commands.executeCommand('cantinaLens.discussFinding', ID(1));
+    chat.setMode('tutor');
+
+    chat = await reopen(chat);
+    assert.equal(chat.messages.length, 2);
+    assert.equal(chat.messages[0].text, 'Is this reentrant?');
+    assert.ok(chat.messages[1].text.includes('You asked: **Is this reentrant?**'));
+    assert.deepEqual(chat.pendingAttachments.map((a) => a.finding.number), [1]);
+    assert.equal(chat.mode, 'tutor');
+    await until(() => chat.rendered === 2 && chat.renderedMode === 'tutor', `2 drawn messages in tutor mode (got ${chat.rendered})`);
+
+    // The next message continues the same session, as if the panel had never been closed.
+    chat.setMode('discuss');
+    await chat.send('And the fix?');
+    assert.equal(chat.messages.length, 4);
+    const call = calls()[before + 1];
+    assert.equal(call.args[call.args.indexOf('--resume') + 1], FAKE_SESSION);
+    assert.ok(call.prompt.includes('<cantina_finding number="1"'));
+    // The files of the conversation came back too: with two of them, "line 20" stays text.
+    assert.equal(chat.messages[3].file, undefined);
+
+    // Closed while Claude is answering: the reply comes back as a stopped one that can be sent again.
+    const hung = chat.send('HANG');
+    await until(() => chat.busy && calls().length === before + 3, 'the CLI to start');
+    chat = await reopen(chat);
+    await hung;
+    assert.equal(chat.busy, false);
+    assert.equal(chat.messages.length, 6);
+    assert.equal(chat.messages[4].text, 'HANG');
+    assert.equal(chat.messages[5].note, 'Stopped.');
+    assert.ok(chat.messages[5].retry && !chat.messages[5].pending);
+    await until(() => chat.rendered === 6 && chat.renderedRetryButtons === 1, `Send again on the stopped reply (got ${chat.renderedRetryButtons})`);
+
+    // New chat means new: an emptied conversation does not come back.
+    await vscode.commands.executeCommand('cantinaLens.newChat');
+    await until(() => chat.rendered === 0, 'an empty chat');
+    chat = await reopen(chat);
+    assert.equal(chat.messages.length, 0);
+    assert.equal(chat.pendingAttachments.length, 0);
+    assert.equal(chat.mode, 'discuss');
+    assert.equal(await chat.retry(), false, 'nothing to send again');
+  });
+
   await step('a rewritten findings file is picked up without a reload', async () => {
     const file = path.join(workspace, '.cantina/findings.json');
     const list = JSON.parse(fs.readFileSync(file, 'utf8'));

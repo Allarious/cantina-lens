@@ -44,6 +44,8 @@ with Claude about the code you select.
 - **Side chat.** Select code, then right-click → "Discuss Selection with Claude" (`⌥⌘L`). A chat
   opens beside the editor with the selection attached, together with any findings that touch
   those lines. Findings can also be sent to the chat from the panel or from a highlight's hover.
+  Closing the chat does not lose the conversation: open it again in the same window and it is
+  back as you left it, until you press "New chat" or reload the window.
 - **Links to code.** When a reply points at code, click the reference to open the file with
   those lines selected. A link shows the file name and the lines (`Vault.sol:18-23`), however long
   the path is; hover for the whole path. Folders appear only when a reply refers to two files with

@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.1.20 (2026-12-23)
+
+- Closing the side chat no longer loses the conversation. Open it again in the same window
+  ("Open Side Chat", or discuss a selection or a finding) and the messages are back, together
+  with what was attached for your next message and the mode the chat was in. The next message
+  continues the same Claude session.
+- A reply that was still being written when the panel was closed comes back as a stopped reply,
+  with "Send again" under it. "New chat" still starts from nothing, and the conversation is
+  kept in memory only: reloading the window clears it.
+
 ## 0.1.19 (2026-12-22)
 
 - New: while tutor mode is on and a tutoring session is under way, the side chat's header has a
