@@ -4,10 +4,12 @@
 
 import { spawn } from 'node:child_process';
 import type { ChildProcessWithoutNullStreams } from 'node:child_process';
+import { hostDeps, locateClaude, withFolderOnPath } from './locate.ts';
 import { LineSplitter, StreamParser } from './stream.ts';
 import type { ChatEvent } from './stream.ts';
 
 export interface RunOptions {
+  /** The claudePath setting: a path, or a bare name to look for (see locate.ts). */
   claudePath: string;
   /** The repository being reviewed. */
   cwd: string;
@@ -69,19 +71,28 @@ export function runClaude(options: RunOptions, onEvent: (event: ChatEvent) => vo
   };
 
   const finished = new Promise<void>((resolve) => {
+    const env = options.env ?? process.env;
+    // Settled before anything runs: the working directory below is the repository under review,
+    // and a name left to the system's own PATH search could be answered from inside it.
+    const located = locateClaude(options.claudePath, hostDeps(env));
+    if (!located.found) {
+      fail(notFound(`"${located.command}" on the PATH or in the usual install folders, such as ~/.local/bin`));
+      resolve();
+      return;
+    }
     try {
-      child = spawn(options.claudePath, buildArgs(options), {
+      child = spawn(located.command, buildArgs(options), {
         cwd: options.cwd,
-        env: options.env ?? process.env,
+        env: withFolderOnPath(env, located.command),
         stdio: ['pipe', 'pipe', 'pipe'],
       });
     } catch (err) {
-      fail(startFailure(options.claudePath, err));
+      fail(startFailure(located.command, err));
       resolve();
       return;
     }
     child.on('error', (err) => {
-      fail(startFailure(options.claudePath, err));
+      fail(startFailure(located.command, err));
       resolve();
     });
     child.stdout.setEncoding('utf8');
@@ -109,13 +120,15 @@ export function runClaude(options: RunOptions, onEvent: (event: ChatEvent) => vo
   };
 }
 
-function startFailure(claudePath: string, err: unknown): string {
+function notFound(where: string): string {
+  return (
+    `Could not find the Claude CLI (${where}). Install Claude Code, ` +
+    'or set its full path in the cantinaLens.claudePath user setting.'
+  );
+}
+
+function startFailure(command: string, err: unknown): string {
   const code = (err as NodeJS.ErrnoException | undefined)?.code;
-  if (code === 'ENOENT') {
-    return (
-      `Could not find the Claude CLI ("${claudePath}"). Install Claude Code, ` +
-      'or set its full path in the cantinaLens.claudePath user setting.'
-    );
-  }
+  if (code === 'ENOENT') return notFound(`"${command}"`);
   return `Could not start the Claude CLI: ${err instanceof Error ? err.message : String(err)}`;
 }

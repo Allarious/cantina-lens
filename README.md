@@ -136,6 +136,12 @@ replaces the failed exchange. Only the last exchange offers it.
 
 If the chat says "Not logged in", run `claude` in a terminal and sign in with `/login`.
 
+The CLI is looked for on your PATH and then where Claude Code installs itself (`~/.local/bin`,
+`~/.claude/local`, Homebrew, and the npm, bun, volta, pnpm and nvm folders), because an editor
+opened from the Dock does not always get your shell's PATH. If the chat still says "Could not
+find the Claude CLI", run `which claude` in a terminal and put that path in
+`cantinaLens.claudePath`.
+
 ## Tutor mode
 
 For code you want to understand, not just have explained. Select it and choose
@@ -181,7 +187,7 @@ ordinary chat.
 | `cantinaLens.findingsFile` | `.cantina/findings.json` | Relative to the workspace folder |
 | `cantinaLens.repositoryId` | | UUID from the repository's Cantina URL |
 | `cantinaLens.apiBaseUrl` | `https://cantina.xyz` | User settings only |
-| `cantinaLens.claudePath` | `claude` | User settings only |
+| `cantinaLens.claudePath` | `claude` | A full path or a name. User settings only |
 | `cantinaLens.claudeModel` | | For example `sonnet` or `opus` |
 
 `apiBaseUrl` and `claudePath` cannot be set by a workspace, so a repository you open cannot

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { attachmentFiles, attachmentKey, attachmentLabel, buildPrompt, defaultQuestion, modeLine, systemPrompt } from '../src/claude/prompt.ts';
@@ -123,6 +123,24 @@ test('a CLI that dies reports its stderr, and a missing CLI says how to fix it',
   const missing = await run({ claudePath: '/nonexistent/claude' });
   assert.equal(missing.length, 1);
   assert.ok(missing[0]!.type === 'done' && missing[0].isError);
+  assert.match(missing[0].result, /cantinaLens\.claudePath/);
+});
+
+test('a bare name is found in an install folder when the PATH does not have it', async () => {
+  // An editor started from the Dock: the PATH has no ~/.local/bin, where the CLI is installed.
+  const home = mkdtempSync(join(tmpdir(), 'cantina-lens-home-'));
+  mkdirSync(join(home, '.local', 'bin'), { recursive: true });
+  symlinkSync(fakeClaude, join(home, '.local', 'bin', 'stand-in-claude'));
+  const env = { ...process.env, HOME: home, PATH: dirname(process.execPath) };
+  const found = (await run({ claudePath: 'stand-in-claude', env })).at(-1)!;
+  assert.ok(found.type === 'done' && !found.isError, found.type === 'done' ? found.result : '');
+
+  // Found nowhere: nothing is run, and the message says where it looked and what to set.
+  const empty = mkdtempSync(join(tmpdir(), 'cantina-lens-home-'));
+  const missing = await run({ claudePath: 'stand-in-claude', env: { ...env, HOME: empty } });
+  assert.equal(missing.length, 1);
+  assert.ok(missing[0]!.type === 'done' && missing[0].isError);
+  assert.match(missing[0].result, /"stand-in-claude" on the PATH or in the usual install folders/);
   assert.match(missing[0].result, /cantinaLens\.claudePath/);
 });
 

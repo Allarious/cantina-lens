@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.1.22 (2026-12-24)
+
+- Fixed: the side chat could answer "Could not find the Claude CLI" although `claude` works in
+  your terminal. An editor opened from the Dock does not always get your shell's PATH. The chat
+  now also looks where Claude Code installs itself: `~/.local/bin`, `~/.claude/local`, Homebrew,
+  and the npm, bun, volta, pnpm and nvm folders. No setting is needed.
+- `cantinaLens.claudePath` accepts `~`, as in `~/tools/claude`.
+- The name is settled to a full path before anything runs, and PATH entries that are not full
+  paths are skipped, so a file named `claude` inside the repository under review is never run.
+
 ## 0.1.21 (2026-12-24)
 
 - New keyboard shortcuts: "Teach Me This Code" is `⌥⌘;` and "Open Side Chat" is `⌥⌘'`

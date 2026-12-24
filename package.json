@@ -2,7 +2,7 @@
   "name": "cantina-lens",
   "displayName": "Cantina Lens",
   "description": "See Cantina findings on the code they affect, and discuss selected code with Claude in a side chat.",
-  "version": "0.1.21",
+  "version": "0.1.22",
   "publisher": "local-dev",
   "private": true,
   "license": "UNLICENSED",
@@ -444,7 +444,7 @@
           "type": "string",
           "default": "claude",
           "scope": "machine",
-          "description": "Path to the Claude Code CLI. Can only be set in user settings, so a workspace cannot choose what gets executed."
+          "description": "The Claude Code CLI: a full path, or a name. A name is looked for on your PATH and then in the folders Claude Code installs itself in, such as ~/.local/bin. Can only be set in user settings, so a workspace cannot choose what gets executed."
         },
         "cantinaLens.claudeModel": {
           "type": "string",
