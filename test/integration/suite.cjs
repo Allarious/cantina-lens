@@ -224,11 +224,32 @@ async function main(step) {
     await vscode.commands.executeCommand('cantinaLens.showHighlights');
   });
 
-  await step('the keys for next and previous finding are not taken by VS Code itself', async () => {
-    const mine = extension.packageJSON.contributes.keybindings.filter((binding) =>
-      ['cantinaLens.nextFinding', 'cantinaLens.previousFinding'].includes(binding.command),
+  await step('the extension\'s keyboard shortcuts are not taken by VS Code itself', async () => {
+    const mine = extension.packageJSON.contributes.keybindings;
+    assert.deepEqual(
+      mine.map((binding) => binding.command).sort(),
+      [
+        'cantinaLens.discussSelection',
+        'cantinaLens.nextFinding',
+        'cantinaLens.openChat',
+        'cantinaLens.previousFinding',
+        'cantinaLens.teachSelection',
+      ],
     );
-    assert.equal(mine.length, 2);
+    // Discuss, teach and open sit on three keys in a row with the same modifiers.
+    const macKey = (command) => mine.find((binding) => binding.command === command).mac;
+    assert.deepEqual(
+      ['discussSelection', 'teachSelection', 'openChat'].map((name) => macKey(`cantinaLens.${name}`)),
+      ['cmd+alt+l', 'cmd+alt+;', "cmd+alt+'"],
+    );
+    // Teaching needs a selection in an editor; the chat can be opened from anywhere.
+    assert.equal(mine.find((binding) => binding.command === 'cantinaLens.teachSelection').when, 'editorTextFocus');
+    assert.equal(mine.find((binding) => binding.command === 'cantinaLens.openChat').when, undefined);
+    // No two of our own commands share a key.
+    for (const platformKey of ['key', 'mac']) {
+      const keys = mine.map((binding) => binding[platformKey] ?? binding.key);
+      assert.equal(new Set(keys).size, keys.length, `distinct ${platformKey} values`);
+    }
     await vscode.commands.executeCommand('workbench.action.openDefaultKeybindingsFile');
     await until(() => vscode.window.activeTextEditor?.document.getText().includes('"command"'), 'the default keybindings');
     const text = vscode.window.activeTextEditor.document.getText();
@@ -244,10 +265,17 @@ async function main(step) {
       if (!command.startsWith('cantinaLens.')) taken.set(normal(key), command);
     }
     assert.ok(taken.size > 100, 'the default keybindings were read');
+    const clashes = [];
     for (const binding of mine) {
       const key = normal(process.platform === 'darwin' && binding.mac ? binding.mac : binding.key);
-      assert.equal(taken.get(key), undefined, `${key} for ${binding.command}`);
+      if (taken.has(key)) clashes.push(`${binding.command} ${key} ${taken.get(key)}`);
     }
+    // One overlap is known and left alone: on a Mac the key for discussing a selection, which
+    // shipped in the first version, is also VS Code's "toggle context lines", a command that
+    // applies only inside a search editor. Anything else here is a new clash.
+    const known =
+      process.platform === 'darwin' ? ['cantinaLens.discussSelection alt+cmd+l toggleSearchEditorContextLines'] : [];
+    assert.deepEqual(clashes, known);
     await vscode.commands.executeCommand('workbench.action.closeActiveEditor');
     editor = await vscode.window.showTextDocument(editor.document);
   });

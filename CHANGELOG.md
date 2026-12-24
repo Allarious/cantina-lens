@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.21 (2026-12-24)
+
+- New keyboard shortcuts: "Teach Me This Code" is `⌥⌘;` and "Open Side Chat" is `⌥⌘'`
+  (`Ctrl+Alt+;` and `Ctrl+Alt+'` on Windows and Linux). With "Discuss Selection" on `⌥⌘L`, the
+  three sit on neighbouring keys. Teaching needs the cursor in an editor; the chat opens from
+  anywhere.
+- Neither key is used by VS Code itself, and the test run now checks every shortcut of the
+  extension against VS Code's defaults.
+
 ## 0.1.20 (2026-12-23)
 
 - Closing the side chat no longer loses the conversation. Open it again in the same window

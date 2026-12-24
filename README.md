@@ -46,6 +46,7 @@ with Claude about the code you select.
   those lines. Findings can also be sent to the chat from the panel or from a highlight's hover.
   Closing the chat does not lose the conversation: open it again in the same window and it is
   back as you left it, until you press "New chat" or reload the window.
+  "Open Side Chat" (`⌥⌘'`) brings the chat up from anywhere, with or without a selection.
 - **Links to code.** When a reply points at code, click the reference to open the file with
   those lines selected. A link shows the file name and the lines (`Vault.sol:18-23`), however long
   the path is; hover for the whole path. Folders appear only when a reply refers to two files with
@@ -53,8 +54,13 @@ with Claude about the code you select.
   When exactly one file is attached to the conversation, "line 20" or "lines 18-23" with no file
   name links to that file as well; with more than one file, or when the reply names another file,
   it stays text, because the chat would have to guess.
-- **Tutor mode.** Select code, then right-click → "Teach Me This Code (Socratic Tutor)". Instead
-  of explaining the code, Claude teaches it by asking you questions. See [Tutor mode](#tutor-mode).
+- **Tutor mode.** Select code, then right-click → "Teach Me This Code (Socratic Tutor)" (`⌥⌘;`).
+  Instead of explaining the code, Claude teaches it by asking you questions. See
+  [Tutor mode](#tutor-mode).
+- **Keyboard shortcuts.** The three chat shortcuts sit on neighbouring keys of a US keyboard:
+  `⌥⌘L` discusses the selection, `⌥⌘;` teaches it, `⌥⌘'` opens the side chat. On Windows and
+  Linux they are `Ctrl+Alt+L`, `Ctrl+Alt+;` and `Ctrl+Alt+'`. Change any of them under
+  Keyboard Shortcuts (search for "Cantina Lens").
 
 Highlights follow the code. Cantina reports line numbers plus the code it saw there; if your
 checkout is at a different commit the extension looks for that code and highlights it where it is
