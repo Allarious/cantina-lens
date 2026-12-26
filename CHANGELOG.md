@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.24 (2026-12-26)
+
+- When the side chat cannot find or start the Claude CLI, the error now has an **Open Settings**
+  button next to **Send again**. It opens the `cantinaLens.claudePath` setting, where the path
+  that `which claude` prints goes. A reply that failed for another reason does not show it.
+- The README has a Troubleshooting section: the CLI is not found, the chat is not signed in, the
+  panel shows no findings, and findings are listed but no line is tinted.
+
 ## 0.1.23 (2026-12-25)
 
 - The side chat says which Claude model is answering: a small label next to "Side chat" in the

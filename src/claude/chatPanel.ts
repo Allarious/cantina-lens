@@ -25,6 +25,8 @@ export interface ChatMessage {
   pending?: boolean;
   /** The reply was stopped or failed, so its question can be sent again. */
   retry?: boolean;
+  /** The reply is the error of a CLI that was not found or did not start: it offers its setting. */
+  settings?: boolean;
   /**
    * On a reply: the one file attached to the conversation when it was written, if there was
    * exactly one. "line 20" in the reply then links to that file. A reply keeps its own, so
@@ -45,6 +47,9 @@ export type OpenReference = (ref: CodeReference, chatColumn: vscode.ViewColumn |
 
 const SIGN_IN_HINT =
   'The Claude CLI is not signed in. Open a terminal, run "claude", sign in with /login, then send this again.';
+
+/** The setting that says where the Claude CLI is. "Open Settings" on a failed start shows it. */
+export const CLAUDE_PATH_SETTING = 'cantinaLens.claudePath';
 
 /** What the "Show progress" button sends. The tutor's instructions name this request. */
 export const PROGRESS_REQUEST = 'Show progress.';
@@ -92,6 +97,8 @@ export class ChatPanel {
   renderedCopyButtons = 0;
   /** How many "Send again" buttons the webview last reported having drawn. */
   renderedRetryButtons = 0;
+  /** How many "Open Settings" buttons the webview last reported having drawn. */
+  renderedSettingsButtons = 0;
   /** Whether the webview last reported showing the "Show progress" button. */
   renderedProgressButton = false;
   /** The model name the webview last reported showing in its header; empty when it shows none. */
@@ -157,6 +164,7 @@ export class ChatPanel {
           this.renderedTutorTags = message.tutorTags ?? 0;
           this.renderedCopyButtons = message.copyButtons ?? 0;
           this.renderedRetryButtons = message.retryButtons ?? 0;
+          this.renderedSettingsButtons = message.settingsButtons ?? 0;
           this.renderedProgressButton = message.progressButton === true;
           this.renderedModel = typeof message.model === 'string' ? message.model : '';
           break;
@@ -188,6 +196,10 @@ export class ChatPanel {
         case 'retry':
           // The webview only says "again"; what is sent again is what this side kept.
           void this.retry();
+          break;
+        case 'openSettings':
+          // The webview only says "settings"; which setting is shown is fixed here.
+          void this.openClaudeSetting();
           break;
         case 'progress':
           // The webview only says "progress"; the words that go to Claude are chosen here.
@@ -258,6 +270,14 @@ export class ChatPanel {
     if (!text) return false;
     await vscode.env.clipboard.writeText(text);
     return true;
+  }
+
+  /**
+   * Opens the Settings editor on the setting that says where the Claude CLI is. The setting's
+   * name is a constant: nothing from a reply or from the webview chooses what is opened.
+   */
+  async openClaudeSetting(): Promise<void> {
+    await vscode.commands.executeCommand('workbench.action.openSettings', CLAUDE_PATH_SETTING);
   }
 
   /** The model answering this conversation, once a reply has begun; undefined before that. */
@@ -423,6 +443,7 @@ export class ChatPanel {
         } else if (event.isError) {
           reply.error = true;
           reply.retry = true;
+          if (event.cliMissing) reply.settings = true;
           // The CLI names a model even when it is signed out or the turn fails before any
           // answer. A reply with no text, or one the CLI wrote itself to report an error
           // ("Not logged in"), was written by no model, so the name is taken back.
@@ -466,6 +487,7 @@ interface WebviewMessage {
   tutorTags?: number;
   copyButtons?: number;
   retryButtons?: number;
+  settingsButtons?: number;
   progressButton?: unknown;
   model?: unknown;
   path?: unknown;

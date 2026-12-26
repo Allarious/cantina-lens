@@ -16,6 +16,11 @@ export type ChatEvent =
       /** For example "authentication_failed". */
       errorKind?: string;
       cancelled?: boolean;
+      /**
+       * The CLI was not found or could not be started, so no turn ran at all. What fixes it is
+       * installing the CLI or the claudePath setting, not sending the question again.
+       */
+      cliMissing?: boolean;
     };
 
 type Rec = Record<string, unknown>;

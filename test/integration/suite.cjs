@@ -649,6 +649,43 @@ async function main(step) {
     await until(() => chat.rendered === 0, 'an empty chat');
   });
 
+  await step('a CLI that cannot be found offers Open Settings, and a reply that failed otherwise does not', async () => {
+    const config = () => vscode.workspace.getConfiguration('cantinaLens');
+    const standIn = config().get('claudePath');
+    const settingsTabs = () => vscode.window.tabGroups.all.flatMap((group) => group.tabs).filter((tab) => tab.label === 'Settings');
+    await vscode.commands.executeCommand('cantinaLens.newChat');
+    await until(() => chat.rendered === 0, 'an empty chat');
+    // The CLI ran and crashed: its path is right, so the setting is not offered.
+    await chat.send('FAIL');
+    assert.ok(chat.messages[1].error && !chat.messages[1].settings);
+    await until(() => chat.renderedRetryButtons === 1, 'Send again on the crashed reply');
+    assert.equal(chat.renderedSettingsButtons, 0);
+    await vscode.commands.executeCommand('cantinaLens.newChat');
+    const before = calls().length;
+    try {
+      await config().update('claudePath', path.join(workspace, 'no-such-folder', 'claude'), vscode.ConfigurationTarget.Global);
+      await chat.send('Is this reentrant?');
+      const reply = chat.messages[1];
+      assert.ok(reply.error && reply.retry && reply.settings);
+      assert.match(reply.text, /^Could not find the Claude CLI/);
+      assert.equal(calls().length, before, 'nothing was run');
+      await until(() => chat.renderedSettingsButtons === 1 && chat.renderedRetryButtons === 1, `Open Settings next to Send again (got ${chat.renderedSettingsButtons})`);
+      assert.equal(settingsTabs().length, 0);
+      await chat.openClaudeSetting();
+      await until(() => settingsTabs().length === 1, 'the Settings editor to open');
+      await vscode.window.tabGroups.close(settingsTabs());
+    } finally {
+      await config().update('claudePath', standIn, vscode.ConfigurationTarget.Global);
+    }
+    // With the path put right, Send again gets an answer and the offer goes away.
+    assert.equal(await chat.retry(), true);
+    assert.ok(!chat.messages[1].error && !chat.messages[1].settings);
+    assert.equal(calls().length, before + 1);
+    await until(() => chat.rendered === 2 && chat.renderedSettingsButtons === 0, 'no Open Settings on a reply that worked');
+    await vscode.commands.executeCommand('cantinaLens.newChat');
+    await until(() => chat.rendered === 0, 'an empty chat');
+  });
+
   await step('closing the side chat and opening it again brings the conversation back', async () => {
     const ready = (panel) =>
       until(() => Promise.race([panel.ready.then(() => true), new Promise((r) => setTimeout(() => r(false), 100))]), 'the webview', 20000);

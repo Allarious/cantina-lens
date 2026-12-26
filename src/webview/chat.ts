@@ -16,6 +16,8 @@ interface Message {
   note?: string;
   pending?: boolean;
   retry?: boolean;
+  /** The Claude CLI was not found or did not start. */
+  settings?: boolean;
   /** The one file the conversation was about when this reply was written, if exactly one. */
   file?: string;
 }
@@ -181,6 +183,12 @@ function renderAll(): void {
         again.title = 'Send the question again, with what was attached to it';
         row.append(again);
       }
+      // A CLI that was not found is fixed in the settings, so the way there is next to the error.
+      if (message.settings && message.error) {
+        const settings = el('button', 'quiet settings', 'Open Settings');
+        settings.title = 'Open the cantinaLens.claudePath setting, which says where the Claude CLI is';
+        row.append(settings);
+      }
       if (row.childElementCount) wrap.append(row);
     }
     nodes.push(wrap);
@@ -211,6 +219,7 @@ function renderAll(): void {
     tutorTags: list.querySelectorAll('.msg.user .mode-tag').length,
     copyButtons: list.querySelectorAll('button.copy').length,
     retryButtons: list.querySelectorAll('button.retry').length,
+    settingsButtons: list.querySelectorAll('button.settings').length,
     progressButton: !progressButton.hidden,
     model: modelLabel.hidden ? '' : modelLabel.textContent,
   });
@@ -300,6 +309,11 @@ list.addEventListener('click', (event) => {
 /** A click on "Send again" asks the extension to resend the question it kept. */
 list.addEventListener('click', (event) => {
   if ((event.target as HTMLElement | null)?.closest('button.retry')) host.postMessage({ type: 'retry' });
+});
+
+/** A click on "Open Settings" asks the extension to show the setting for the CLI's path. */
+list.addEventListener('click', (event) => {
+  if ((event.target as HTMLElement | null)?.closest('button.settings')) host.postMessage({ type: 'openSettings' });
 });
 
 sendButton.addEventListener('click', submit);

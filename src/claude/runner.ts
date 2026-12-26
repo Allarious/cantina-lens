@@ -66,6 +66,8 @@ export function runClaude(options: RunOptions, onEvent: (event: ChatEvent) => vo
     onEvent(cancelled ? { type: 'done', isError: false, result: '', cancelled: true } : event);
   };
   const fail = (result: string): void => emit({ type: 'done', isError: true, result });
+  /** The CLI never ran: the chat offers the setting that says where it is. */
+  const failToStart = (result: string): void => emit({ type: 'done', isError: true, result, cliMissing: true });
   const feed = (lines: string[]): void => {
     for (const line of lines) for (const event of parser.feed(line)) emit(event);
   };
@@ -76,7 +78,7 @@ export function runClaude(options: RunOptions, onEvent: (event: ChatEvent) => vo
     // and a name left to the system's own PATH search could be answered from inside it.
     const located = locateClaude(options.claudePath, hostDeps(env));
     if (!located.found) {
-      fail(notFound(`"${located.command}" on the PATH or in the usual install folders, such as ~/.local/bin`));
+      failToStart(notFound(`"${located.command}" on the PATH or in the usual install folders, such as ~/.local/bin`));
       resolve();
       return;
     }
@@ -87,12 +89,12 @@ export function runClaude(options: RunOptions, onEvent: (event: ChatEvent) => vo
         stdio: ['pipe', 'pipe', 'pipe'],
       });
     } catch (err) {
-      fail(startFailure(located.command, err));
+      failToStart(startFailure(located.command, err));
       resolve();
       return;
     }
     child.on('error', (err) => {
-      fail(startFailure(located.command, err));
+      failToStart(startFailure(located.command, err));
       resolve();
     });
     child.stdout.setEncoding('utf8');

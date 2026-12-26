@@ -144,8 +144,9 @@ If the chat says "Not logged in", run `claude` in a terminal and sign in with `/
 The CLI is looked for on your PATH and then where Claude Code installs itself (`~/.local/bin`,
 `~/.claude/local`, Homebrew, and the npm, bun, volta, pnpm and nvm folders), because an editor
 opened from the Dock does not always get your shell's PATH. If the chat still says "Could not
-find the Claude CLI", run `which claude` in a terminal and put that path in
-`cantinaLens.claudePath`.
+find the Claude CLI", the error has an **Open Settings** button that opens
+`cantinaLens.claudePath`: run `which claude` in a terminal, put that path there, and press
+**Send again**.
 
 ## Tutor mode
 
@@ -197,6 +198,24 @@ ordinary chat.
 
 `apiBaseUrl` and `claudePath` cannot be set by a workspace, so a repository you open cannot
 redirect your API key or choose which program is run.
+
+## Troubleshooting
+
+- **"Could not find the Claude CLI" in the side chat.** Press **Open Settings** under the error,
+  run `which claude` in a terminal and put the path it prints in `cantinaLens.claudePath`, then
+  press **Send again**. If `which claude` prints nothing, install Claude Code first. "Could not
+  start the Claude CLI" means the path points at something that cannot be run: check it the
+  same way.
+- **"Not logged in" in the side chat.** Run `claude` in a terminal and sign in with `/login`.
+- **The panel shows no findings.** Findings are read from `.cantina/findings.json` in the folder
+  you have open, so open the repository's root folder, not a subfolder or a single file. If
+  nothing was imported yet, run "Cantina Lens: Import Findings from Browser". If the panel's
+  title says findings are hidden ("3 closed hidden") or a filter is set, run the matching
+  "Show …" command or "Clear Findings Filter".
+- **Findings are listed but no line is tinted.** Highlights may be switched off for this
+  workspace: run "Cantina Lens: Toggle Finding Highlights", or click the Cantina item in the
+  status bar. A dashed grey marker instead of a tint means the reported code is no longer in
+  the file.
 
 ## Development
 

@@ -140,6 +140,15 @@ test('a CLI that dies reports its stderr, and a missing CLI says how to fix it',
   assert.equal(missing.length, 1);
   assert.ok(missing[0]!.type === 'done' && missing[0].isError);
   assert.match(missing[0].result, /cantinaLens\.claudePath/);
+  // A CLI that never ran is marked, so the chat can offer the setting. One that ran and died is not.
+  assert.equal(missing[0].cliMissing, true);
+  assert.equal(crashed.cliMissing, undefined);
+
+  // A bare name that is nowhere: the same mark, and the message names what was looked for.
+  const home = mkdtempSync(join(tmpdir(), 'cantina-lens-home-'));
+  const nowhere = (await run({ claudePath: 'no-such-claude-cli', env: { HOME: home, PATH: home } })).at(-1)!;
+  assert.ok(nowhere.type === 'done' && nowhere.isError && nowhere.cliMissing === true);
+  assert.match(nowhere.result, /Could not find the Claude CLI \("no-such-claude-cli"/);
 });
 
 test('a bare name is found in an install folder when the PATH does not have it', async () => {
