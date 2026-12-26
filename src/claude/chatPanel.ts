@@ -5,6 +5,7 @@ import { attachmentFiles, attachmentKey, attachmentLabel, buildPrompt, defaultQu
 import type { Attachment, ChatMode } from './prompt.ts';
 import { runClaude } from './runner.ts';
 import type { RunHandle } from './runner.ts';
+import { modelLabel } from './stream.ts';
 import type { ChatEvent } from './stream.ts';
 import { codeBlocks } from '../shared/markdown.ts';
 import type { CodeReference } from '../shared/reference.ts';
@@ -58,6 +59,7 @@ interface ClosedChat {
   files: string[];
   mode: ChatMode;
   sessionId: string | undefined;
+  model: string | undefined;
   lastSent: { question: string; attachments: Attachment[]; mode: ChatMode } | undefined;
 }
 
@@ -92,6 +94,8 @@ export class ChatPanel {
   renderedRetryButtons = 0;
   /** Whether the webview last reported showing the "Show progress" button. */
   renderedProgressButton = false;
+  /** The model name the webview last reported showing in its header; empty when it shows none. */
+  renderedModel = '';
 
   private readonly panel: vscode.WebviewPanel;
   private attachments: Attachment[] = [];
@@ -101,6 +105,11 @@ export class ChatPanel {
   /** Every file attached to this conversation so far. */
   private readonly files = new Set<string>();
   private sessionId: string | undefined;
+  /**
+   * The model answering this conversation, as the CLI named it when it began a reply. Unknown
+   * until then: the setting may be empty or an alias, so anything shown earlier would be a guess.
+   */
+  private answeringModel: string | undefined;
   private run: RunHandle | undefined;
   private idle: Array<() => void> = [];
   /** Set once the panel is closed: nothing may be posted to its webview after that. */
@@ -120,6 +129,7 @@ export class ChatPanel {
       for (const file of closed.files) this.files.add(file);
       this.chatMode = closed.mode;
       this.sessionId = closed.sessionId;
+      this.answeringModel = closed.model;
       this.lastSent = closed.lastSent;
     }
     const roots = ['dist', 'media'].map((dir) => vscode.Uri.joinPath(context.extensionUri, dir));
@@ -148,6 +158,7 @@ export class ChatPanel {
           this.renderedCopyButtons = message.copyButtons ?? 0;
           this.renderedRetryButtons = message.retryButtons ?? 0;
           this.renderedProgressButton = message.progressButton === true;
+          this.renderedModel = typeof message.model === 'string' ? message.model : '';
           break;
         case 'open':
           // What arrives is text from a reply. Only its shape is trusted here; whether the
@@ -212,6 +223,7 @@ export class ChatPanel {
         files: [...this.files],
         mode: this.chatMode,
         sessionId: this.sessionId,
+        model: this.answeringModel,
         lastSent: this.lastSent,
       };
     });
@@ -246,6 +258,11 @@ export class ChatPanel {
     if (!text) return false;
     await vscode.env.clipboard.writeText(text);
     return true;
+  }
+
+  /** The model answering this conversation, once a reply has begun; undefined before that. */
+  get model(): string | undefined {
+    return this.answeringModel;
   }
 
   get mode(): ChatMode {
@@ -286,6 +303,7 @@ export class ChatPanel {
     this.attachments = [];
     this.files.clear();
     this.sessionId = undefined;
+    this.answeringModel = undefined;
     this.lastSent = undefined;
     this.sync();
   }
@@ -338,6 +356,8 @@ export class ChatPanel {
     if (this.files.size === 1) [reply.file] = this.files;
     this.messages.push(reply);
 
+    // What was known before this turn, to go back to if the turn fails before a model answers.
+    const modelBefore = this.answeringModel;
     const { claudePath, model, cwd } = this.settings();
     if (!cwd) {
       reply.pending = false;
@@ -356,13 +376,13 @@ export class ChatPanel {
         model: model || undefined,
         appendSystemPrompt: systemPrompt(),
       },
-      (event) => this.onEvent(reply, event),
+      (event) => this.onEvent(reply, event, modelBefore),
     );
     this.sync();
     await this.run.finished;
   }
 
-  private onEvent(reply: ChatMessage, event: ChatEvent): void {
+  private onEvent(reply: ChatMessage, event: ChatEvent, modelBefore: string | undefined): void {
     if (this.disposed) {
       // The panel was closed while Claude was answering, and the reply is already settled as
       // stopped. All that is left is to let go of the run.
@@ -373,9 +393,17 @@ export class ChatPanel {
       return;
     }
     switch (event.type) {
-      case 'init':
+      case 'init': {
         this.sessionId = event.sessionId;
+        // The CLI names the model at the start of every reply. It can differ from the last
+        // reply's when the setting changed in between, so the header follows it.
+        const model = modelLabel(event.model);
+        if (model && model !== this.answeringModel) {
+          this.answeringModel = model;
+          this.sync();
+        }
         return;
+      }
       case 'text':
         reply.text += event.text;
         void this.panel.webview.postMessage({ type: 'delta', text: event.text });
@@ -395,6 +423,10 @@ export class ChatPanel {
         } else if (event.isError) {
           reply.error = true;
           reply.retry = true;
+          // The CLI names a model even when it is signed out or the turn fails before any
+          // answer. A reply with no text, or one the CLI wrote itself to report an error
+          // ("Not logged in"), was written by no model, so the name is taken back.
+          if (!reply.text || event.errorKind) this.answeringModel = modelBefore;
           if (!reply.text) reply.text = event.result || 'Claude returned an error.';
           else if (event.result && event.result !== reply.text) reply.note = event.result;
           if (event.errorKind === 'authentication_failed' || /not logged in/i.test(event.result)) {
@@ -418,6 +450,7 @@ export class ChatPanel {
       attachments: this.attachments.map(attachmentLabel),
       busy: this.busy,
       mode: this.chatMode,
+      model: this.answeringModel ?? '',
     });
   }
 }
@@ -434,6 +467,7 @@ interface WebviewMessage {
   copyButtons?: number;
   retryButtons?: number;
   progressButton?: unknown;
+  model?: unknown;
   path?: unknown;
   startLine?: unknown;
   endLine?: unknown;
@@ -460,7 +494,10 @@ function html(webview: vscode.Webview, extensionUri: vscode.Uri): string {
 </head>
 <body>
   <header>
-    <span class="title">Side chat</span>
+    <span class="heading">
+      <span class="title">Side chat</span>
+      <span id="model" class="model" hidden title="The model answering in this chat, as the Claude CLI reports it"></span>
+    </span>
     <span class="actions">
       <button id="progress" class="quiet" hidden title="Ask the tutor for your progress: the skill map so far, with a level for each subskill">Show progress</button>
       <button id="tutor" class="quiet toggle" aria-pressed="false" title="Tutor mode: Claude teaches the attached code by asking you questions, one at a time">Tutor</button>

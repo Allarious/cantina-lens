@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.1.23 (2026-12-25)
+
+- The side chat says which Claude model is answering: a small label next to "Side chat" in the
+  panel's header, such as `claude-opus-4-6`. It is the name the Claude CLI itself reports when
+  it begins a reply, so it is right whether `cantinaLens.claudeModel` is empty, an alias like
+  `opus`, or a full name.
+- Before the first reply of a conversation the header names no model, and a turn that fails
+  before any answer (the CLI signed out, for example) names none either. "New chat" clears the
+  label; closing and reopening the chat keeps it.
+
 ## 0.1.22 (2026-12-24)
 
 - Fixed: the side chat could answer "Could not find the Claude CLI" although `claude` works in

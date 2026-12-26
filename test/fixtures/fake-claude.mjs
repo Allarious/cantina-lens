@@ -33,6 +33,14 @@ if (question === 'FAIL') {
   process.exit(3);
 }
 
+if (question === 'LOGGEDOUT') {
+  // What the CLI prints when it is not signed in (see logged-out.jsonl): a message it wrote itself.
+  const text = 'Not logged in · Please run /login';
+  emit({ type: 'assistant', parent_tool_use_id: null, error: 'authentication_failed', message: { role: 'assistant', model: '<synthetic>', content: [{ type: 'text', text }] } });
+  emit({ type: 'result', subtype: 'success', is_error: true, result: text, duration_ms: 1, total_cost_usd: 0 });
+  process.exit(1);
+}
+
 // First assistant message: a little text, then a tool call.
 emit({ type: 'stream_event', event: { type: 'message_start', message: {} }, parent_tool_use_id: null });
 delta('Let me read ');

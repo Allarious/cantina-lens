@@ -122,6 +122,11 @@ way you signed it in. Nothing else talks to Anthropic. Each chat is started with
 - `--setting-sources user` and `--strict-mcp-config`: settings, hooks and MCP servers inside the
   repository under review are not loaded.
 
+The header of the chat names the model that is answering, next to "Side chat". It is the name
+the CLI reports when it begins a reply, so it appears with the first reply of a conversation and
+not before. To use another model, set `cantinaLens.claudeModel`; the label follows from the next
+reply on.
+
 A reply is drawn as inert text: web links and images in it are not loaded or followed. The
 one thing that can be clicked is a reference to a file, and it only ever opens a file that is
 inside the folder you have open.

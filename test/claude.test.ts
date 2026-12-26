@@ -8,7 +8,7 @@ import { attachmentFiles, attachmentKey, attachmentLabel, buildPrompt, defaultQu
 import type { Attachment } from '../src/claude/prompt.ts';
 import { buildArgs, runClaude } from '../src/claude/runner.ts';
 import type { RunOptions } from '../src/claude/runner.ts';
-import { LineSplitter, StreamParser } from '../src/claude/stream.ts';
+import { LineSplitter, StreamParser, modelLabel } from '../src/claude/stream.ts';
 import type { ChatEvent } from '../src/claude/stream.ts';
 import { parseFindingList } from '../src/findings/parse.ts';
 
@@ -65,6 +65,22 @@ test('streams deltas once, separates messages and reports tool calls', () => {
     { type: 'text', text: '\n\nDone.' },
     { type: 'done', isError: false, result: 'Done.', sessionId: 's1', costUsd: 0.01, durationMs: 5, errorKind: undefined },
   ]);
+});
+
+test('the model label is the name the CLI reported, tidied for one line', () => {
+  assert.equal(modelLabel('claude-opus-4-6'), 'claude-opus-4-6');
+  assert.equal(modelLabel('  claude-sonnet-4-6[1m]\n'), 'claude-sonnet-4-6[1m]');
+  // Nothing to show: no name, an empty one, or the CLI's placeholder for a message no model wrote.
+  assert.equal(modelLabel(undefined), undefined);
+  assert.equal(modelLabel(' \t'), undefined);
+  assert.equal(modelLabel('<synthetic>'), undefined);
+  // Control characters cannot break the label over lines, and a long name is cut.
+  assert.equal(modelLabel('a\r\nb\u001b[31mc'), 'a b [31mc');
+  const long = modelLabel('m'.repeat(200))!;
+  assert.equal(long.length, 48);
+  assert.ok(long.endsWith('…'));
+  // Markup is kept as text; the webview sets it with textContent.
+  assert.equal(modelLabel('x<img src=y>'), 'x<img src=y>');
 });
 
 test('a result that is not a success is an error', () => {

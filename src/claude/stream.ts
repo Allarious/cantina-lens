@@ -23,6 +23,18 @@ const isRecord = (v: unknown): v is Rec => typeof v === 'object' && v !== null &
 const str = (v: unknown): string | undefined => (typeof v === 'string' ? v : undefined);
 const num = (v: unknown): number | undefined => (typeof v === 'number' ? v : undefined);
 
+/**
+ * The model's name as the chat shows it: what the CLI reported, on one line and of a bounded
+ * length. Nothing is shown for a missing name or for the CLI's placeholder ("<synthetic>"),
+ * which stands for a message no model wrote.
+ */
+export function modelLabel(raw: string | undefined): string | undefined {
+  // Control characters could break the label over lines or hide part of it.
+  const name = (raw ?? '').replace(/[\u0000-\u001f\u007f-\u009f]+/g, ' ').trim();
+  if (!name || /^<.*>$/.test(name)) return undefined;
+  return name.length > 48 ? `${name.slice(0, 47)}…` : name;
+}
+
 /** Splits a byte stream that arrives in arbitrary chunks into complete lines. */
 export class LineSplitter {
   private rest = '';

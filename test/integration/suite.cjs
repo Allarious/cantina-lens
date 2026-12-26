@@ -299,6 +299,9 @@ async function main(step) {
 
   await step('the side chat webview loads its script', async () => {
     await until(() => Promise.race([chat.ready.then(() => true), new Promise((r) => setTimeout(() => r(false), 100))]), 'the webview', 20000);
+    // No reply yet, so no model is named: the header shows none rather than a guess.
+    assert.equal(chat.model, undefined);
+    assert.equal(chat.renderedModel, '');
   });
 
   await step('a question goes through the CLI and the reply streams back', async () => {
@@ -313,6 +316,8 @@ async function main(step) {
     assert.deepEqual(reply.tools, ['Read src/Vault.sol']);
     assert.ok(!reply.error && !reply.pending);
     assert.equal(chat.pendingAttachments.length, 0);
+    // The model is the one the CLI itself named when it began the reply.
+    assert.equal(chat.model, 'fake-model');
 
     const [call] = calls();
     assert.equal(fs.realpathSync(call.cwd), fs.realpathSync(workspace));
@@ -337,6 +342,7 @@ async function main(step) {
     await until(() => chat.rendered === 4, `4 drawn messages (got ${chat.rendered})`);
     // The attached selection (1), and per reply the file that was read (1) and the two places it points at (2).
     await until(() => chat.renderedLinks === 7, `7 links to code (got ${chat.renderedLinks})`);
+    await until(() => chat.renderedModel === 'fake-model', `the model in the header (got "${chat.renderedModel}")`);
   });
 
   await step('a reply and each code block in it can be copied', async () => {
@@ -396,6 +402,9 @@ async function main(step) {
     assert.equal(chat.messages.length, 0);
     assert.equal(chat.pendingAttachments.length, 0);
     await until(() => chat.rendered === 0, 'an empty chat');
+    // A new conversation has no model until its first reply begins.
+    assert.equal(chat.model, undefined);
+    await until(() => chat.renderedModel === '', 'the header to drop the model');
   });
 
   await step('Copy Finding as Markdown puts the finding on the clipboard', async () => {
@@ -615,6 +624,31 @@ async function main(step) {
     await until(() => chat.rendered === 0, 'an empty chat');
   });
 
+  await step('the header names no model for a turn that failed before any answer', async () => {
+    await vscode.commands.executeCommand('cantinaLens.newChat');
+    await until(() => chat.rendered === 0 && chat.renderedModel === '', 'an empty chat');
+    // The stand-in names its model and then crashes, as the real CLI does when it is signed out.
+    await chat.send('FAIL');
+    assert.ok(chat.messages[1].error);
+    assert.equal(chat.model, undefined);
+    // Send again appears with the final drawing of the failed reply; the name is gone by then.
+    await until(() => chat.renderedRetryButtons === 1 && chat.renderedModel === '', `no model in the header (got "${chat.renderedModel}")`);
+    // Signed out, the CLI names a model and then writes the reply itself. No model answered.
+    await vscode.commands.executeCommand('cantinaLens.newChat');
+    await chat.send('LOGGEDOUT');
+    assert.ok(chat.messages[1].error);
+    assert.equal(chat.messages[1].text, 'Not logged in · Please run /login');
+    assert.equal(chat.model, undefined);
+    await until(() => chat.renderedRetryButtons === 1 && chat.renderedModel === '', `no model in the header (got "${chat.renderedModel}")`);
+    // A turn that fails later in a conversation leaves the name of the model that answered before.
+    await vscode.commands.executeCommand('cantinaLens.newChat');
+    await chat.send('Is this reentrant?');
+    await chat.send('FAIL');
+    assert.equal(chat.model, 'fake-model');
+    await vscode.commands.executeCommand('cantinaLens.newChat');
+    await until(() => chat.rendered === 0, 'an empty chat');
+  });
+
   await step('closing the side chat and opening it again brings the conversation back', async () => {
     const ready = (panel) =>
       until(() => Promise.race([panel.ready.then(() => true), new Promise((r) => setTimeout(() => r(false), 100))]), 'the webview', 20000);
@@ -641,7 +675,9 @@ async function main(step) {
     assert.ok(chat.messages[1].text.includes('You asked: **Is this reentrant?**'));
     assert.deepEqual(chat.pendingAttachments.map((a) => a.finding.number), [1]);
     assert.equal(chat.mode, 'tutor');
+    assert.equal(chat.model, 'fake-model');
     await until(() => chat.rendered === 2 && chat.renderedMode === 'tutor', `2 drawn messages in tutor mode (got ${chat.rendered})`);
+    await until(() => chat.renderedModel === 'fake-model', `the model back in the header (got "${chat.renderedModel}")`);
 
     // The next message continues the same session, as if the panel had never been closed.
     chat.setMode('discuss');

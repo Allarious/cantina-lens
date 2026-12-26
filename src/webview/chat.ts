@@ -25,6 +25,8 @@ interface State {
   attachments: string[];
   busy: boolean;
   mode: Mode;
+  /** The model answering, as the CLI named it; empty until a reply has begun. */
+  model: string;
 }
 
 /** What changes on screen with the mode. */
@@ -57,8 +59,9 @@ const newButton = byId<HTMLButtonElement>('new');
 const tutorButton = byId<HTMLButtonElement>('tutor');
 const progressButton = byId<HTMLButtonElement>('progress');
 const hint = byId('hint');
+const modelLabel = byId('model');
 
-let state: State = { messages: [], attachments: [], busy: false, mode: 'discuss' };
+let state: State = { messages: [], attachments: [], busy: false, mode: 'discuss', model: '' };
 /** Parts of the reply being streamed, kept so a delta redraws one element, not the list. */
 let liveBody: HTMLElement | null = null;
 let liveTools: HTMLElement | null = null;
@@ -194,6 +197,9 @@ function renderAll(): void {
   // mode is on: in the ordinary mode the same words would get an ordinary answer.
   progressButton.hidden = !tutoring || !state.messages.some((message) => message.mode === 'tutor');
   progressButton.disabled = state.busy;
+  // Set as text: the name comes from the CLI's output and is never read as HTML.
+  modelLabel.textContent = state.model;
+  modelLabel.hidden = !state.model;
   input.placeholder = MODE_TEXT[state.mode].placeholder;
   hint.textContent = MODE_TEXT[state.mode].hint;
   if (stick) list.scrollTop = list.scrollHeight;
@@ -206,6 +212,7 @@ function renderAll(): void {
     copyButtons: list.querySelectorAll('button.copy').length,
     retryButtons: list.querySelectorAll('button.retry').length,
     progressButton: !progressButton.hidden,
+    model: modelLabel.hidden ? '' : modelLabel.textContent,
   });
 }
 
@@ -224,7 +231,13 @@ window.addEventListener('message', (event: MessageEvent<Incoming>) => {
   const last = state.messages[state.messages.length - 1];
   switch (message.type) {
     case 'state':
-      state = { messages: message.messages, attachments: message.attachments, busy: message.busy, mode: message.mode };
+      state = {
+        messages: message.messages,
+        attachments: message.attachments,
+        busy: message.busy,
+        mode: message.mode,
+        model: typeof message.model === 'string' ? message.model : '',
+      };
       renderAll();
       break;
     case 'delta':

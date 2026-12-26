@@ -31,7 +31,27 @@ header .title {
   color: var(--vscode-descriptionForeground);
 }
 
+header .heading {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+
+/* Which model is answering. It gives way to the buttons when the panel is narrow. */
+header .model {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--vscode-editor-font-family, monospace);
+  font-size: 11px;
+  color: var(--vscode-descriptionForeground);
+  opacity: 0.8;
+}
+
 header .actions {
+  flex-shrink: 0;
   display: flex;
   gap: 6px;
 }
