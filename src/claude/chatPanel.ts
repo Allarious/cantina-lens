@@ -68,6 +68,9 @@ interface ClosedChat {
   lastSent: { question: string; attachments: Attachment[]; mode: ChatMode } | undefined;
 }
 
+/** workspaceState key: "tutor" when the chat was last in tutor mode in this workspace. */
+export const CHAT_MODE_STATE_KEY = 'cantinaLens.chatMode';
+
 export class ChatPanel {
   static current: ChatPanel | undefined;
   /** What the last panel held when it was closed. The next panel to open picks it up. */
@@ -123,10 +126,13 @@ export class ChatPanel {
   private disposed = false;
   private readonly settings: () => ChatSettings;
   private readonly open: OpenReference;
+  /** Where the mode is kept for this workspace. Only the mode: no part of a conversation is stored. */
+  private readonly state: vscode.Memento;
 
   private constructor(context: vscode.ExtensionContext, settings: () => ChatSettings, open: OpenReference) {
     this.settings = settings;
     this.open = open;
+    this.state = context.workspaceState;
     // Closing the panel is easy to do by accident. The conversation that was in it comes back.
     const closed = ChatPanel.closed;
     ChatPanel.closed = undefined;
@@ -138,6 +144,10 @@ export class ChatPanel {
       this.sessionId = closed.sessionId;
       this.answeringModel = closed.model;
       this.lastSent = closed.lastSent;
+    } else if (this.state.get<string>(CHAT_MODE_STATE_KEY) === 'tutor') {
+      // No conversation to come back to, after a window reload for example: the chat starts in
+      // the mode last used in this workspace. Anything but "tutor" in the store is the ordinary mode.
+      this.chatMode = 'tutor';
     }
     const roots = ['dist', 'media'].map((dir) => vscode.Uri.joinPath(context.extensionUri, dir));
     this.panel = vscode.window.createWebviewPanel(
@@ -297,6 +307,7 @@ export class ChatPanel {
   setMode(mode: ChatMode): void {
     if (this.chatMode === mode) return;
     this.chatMode = mode;
+    void this.state.update(CHAT_MODE_STATE_KEY, mode);
     this.sync();
   }
 

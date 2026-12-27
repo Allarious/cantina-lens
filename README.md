@@ -157,6 +157,10 @@ the chat's header switches the mode on and off at any point in a conversation: i
 your next message, and the conversation carries over. Each message you sent in tutor mode
 carries a small "Tutor" tag, so you can see afterwards which mode a question went out in.
 
+The mode is remembered for each workspace: after a window reload or a restart, a new chat opens
+in the mode you last used there, with the Tutor button already on if that was tutor mode. Only
+the mode is kept. No part of a conversation is written to disk.
+
 A question you ask in tutor mode ("why is this only unsafe when a hook is set?") is taught, not
 answered: Claude works out the answer and leads you to it. For a straight answer say
 `just tell me`, or switch Tutor off.

@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.25 (2026-12-27)
+
+- The side chat remembers its mode for each workspace. If you last used tutor mode in a
+  repository, a new chat there opens in tutor mode after a window reload or a restart, with the
+  **Tutor** button already on; the same goes for the ordinary mode. Before, every reload put the
+  chat back in the ordinary mode.
+- Only the mode is stored. Conversations still live in memory only and never reach the disk.
+
 ## 0.1.24 (2026-12-26)
 
 - When the side chat cannot find or start the Claude CLI, the error now has an **Open Settings**
