@@ -8,10 +8,10 @@ import { SEVERITY_LABEL, locationLabel } from './types.ts';
 import type { Finding } from './types.ts';
 
 /** Control characters other than tab and line break: never wanted on a clipboard. */
-const CONTROL = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g;
+export const CONTROL = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g;
 
 /** One line of text that markdown shows literally. */
-function plain(text: string): string {
+export function plain(text: string): string {
   return text
     .replace(CONTROL, '')
     .replace(/\s+/g, ' ')
@@ -20,7 +20,7 @@ function plain(text: string): string {
 }
 
 /** A path inside a code span. A backtick would end the span early, so it is dropped. */
-function code(text: string): string {
+export function code(text: string): string {
   return `\`${text.replace(CONTROL, '').replace(/`/g, '').replace(/\s+/g, ' ').trim()}\``;
 }
 

@@ -135,6 +135,11 @@ Under every finished reply is a **Copy** button that copies the reply as Markdow
 in a reply shows its own **Copy** when you point at it, which copies the code alone. The
 clipboard is only written, and only when you click.
 
+**Copy chat** in the header copies the whole conversation as Markdown, for your notes or a
+report draft: your messages and Claude's replies in order, with what was attached to each
+message, the files Claude read and the model that answered. It appears once the chat has a
+message. A reply that was stopped, failed or is still being written is marked as such.
+
 A reply that you stopped, or that failed, has a **Send again** button under it. It sends the
 same question again with what was attached to it, in the mode it first went out in, and
 replaces the failed exchange. Only the last exchange offers it.

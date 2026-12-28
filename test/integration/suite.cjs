@@ -302,6 +302,9 @@ async function main(step) {
     // No reply yet, so no model is named: the header shows none rather than a guess.
     assert.equal(chat.model, undefined);
     assert.equal(chat.renderedModel, '');
+    // Nothing was said yet, so there is no conversation to copy.
+    assert.equal(chat.renderedCopyChatButton, false);
+    assert.equal(await chat.copyConversation(), false);
   });
 
   await step('a question goes through the CLI and the reply streams back', async () => {
@@ -364,6 +367,28 @@ async function main(step) {
       assert.equal(await chat.copy('1'), false);
       assert.equal(await chat.copy(1, '0'), false);
       assert.equal(await vscode.env.clipboard.readText(), 'untouched');
+    } finally {
+      await vscode.env.clipboard.writeText(before);
+    }
+  });
+
+  await step('the whole conversation can be copied as Markdown', async () => {
+    await until(() => chat.renderedCopyChatButton, 'the Copy chat button in the header');
+    const before = await vscode.env.clipboard.readText();
+    try {
+      assert.equal(await chat.copyConversation(), true);
+      const text = await vscode.env.clipboard.readText();
+      const lines = text.split('\n');
+      assert.equal(lines[0], '# Side chat with Claude');
+      assert.equal(lines[2], 'Model: `fake-model`');
+      // Who said what, in order: two questions and two replies.
+      assert.deepEqual(lines.filter((line) => line.startsWith('## ')), ['## You', '## Claude', '## You', '## Claude']);
+      // What was attached to the first message goes with it, as the labels the chat shows.
+      assert.ok(lines.includes(`Attached: ${chat.messages[0].chips.map((chip) => '`' + chip + '`').join(', ')}`), text);
+      assert.ok(lines.includes('Tools used: `Read src/Vault.sol`'));
+      assert.ok(lines.includes('Is this reentrant?') && lines.includes('And the fix?'));
+      // The replies are there as Claude wrote them.
+      assert.ok(text.includes(chat.messages[1].text.trim()) && text.includes(chat.messages[3].text.trim()));
     } finally {
       await vscode.env.clipboard.writeText(before);
     }
@@ -626,7 +651,7 @@ async function main(step) {
 
   await step('the header names no model for a turn that failed before any answer', async () => {
     await vscode.commands.executeCommand('cantinaLens.newChat');
-    await until(() => chat.rendered === 0 && chat.renderedModel === '', 'an empty chat');
+    await until(() => chat.rendered === 0 && chat.renderedModel === '' && !chat.renderedCopyChatButton, 'an empty chat');
     // The stand-in names its model and then crashes, as the real CLI does when it is signed out.
     await chat.send('FAIL');
     assert.ok(chat.messages[1].error);

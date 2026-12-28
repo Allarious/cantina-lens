@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.26 (2026-12-28)
+
+- The side chat's header has a **Copy chat** button. It copies the whole conversation to the
+  clipboard as Markdown: your messages and Claude's replies in order, what was attached to each
+  message, the files Claude read, and the model that answered. Paste it into your notes or a
+  report draft.
+- The button appears once the chat has a message. A reply that was stopped, failed or is still
+  being written is marked as such in the copy.
+
 ## 0.1.25 (2026-12-27)
 
 - The side chat remembers its mode for each workspace. If you last used tutor mode in a

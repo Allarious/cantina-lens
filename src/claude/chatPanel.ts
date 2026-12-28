@@ -6,6 +6,7 @@ import type { Attachment, ChatMode } from './prompt.ts';
 import { runClaude } from './runner.ts';
 import type { RunHandle } from './runner.ts';
 import { modelLabel } from './stream.ts';
+import { conversationMarkdown } from './transcript.ts';
 import type { ChatEvent } from './stream.ts';
 import { codeBlocks } from '../shared/markdown.ts';
 import type { CodeReference } from '../shared/reference.ts';
@@ -102,6 +103,8 @@ export class ChatPanel {
   renderedRetryButtons = 0;
   /** How many "Open Settings" buttons the webview last reported having drawn. */
   renderedSettingsButtons = 0;
+  /** Whether the webview last reported showing the "Copy chat" button. */
+  renderedCopyChatButton = false;
   /** Whether the webview last reported showing the "Show progress" button. */
   renderedProgressButton = false;
   /** The model name the webview last reported showing in its header; empty when it shows none. */
@@ -175,6 +178,7 @@ export class ChatPanel {
           this.renderedCopyButtons = message.copyButtons ?? 0;
           this.renderedRetryButtons = message.retryButtons ?? 0;
           this.renderedSettingsButtons = message.settingsButtons ?? 0;
+          this.renderedCopyChatButton = message.copyChatButton === true;
           this.renderedProgressButton = message.progressButton === true;
           this.renderedModel = typeof message.model === 'string' ? message.model : '';
           break;
@@ -193,6 +197,10 @@ export class ChatPanel {
           // The webview says which reply and which block; the text comes from the conversation
           // kept here, not from the page.
           void this.copy(message.index, message.block);
+          break;
+        case 'copyAll':
+          // The webview only says "all of it"; the text is the conversation kept here.
+          void this.copyConversation();
           break;
         case 'mode':
           this.setMode(message.mode === 'tutor' ? 'tutor' : 'discuss');
@@ -277,6 +285,18 @@ export class ChatPanel {
     const message = typeof index === 'number' ? this.messages[index] : undefined;
     if (!message || message.role !== 'assistant' || message.pending) return false;
     const text = block === undefined ? message.text : typeof block === 'number' ? codeBlocks(message.text)[block] : undefined;
+    if (!text) return false;
+    await vscode.env.clipboard.writeText(text);
+    return true;
+  }
+
+  /**
+   * Copies the whole conversation to the clipboard as Markdown: who said what, what was
+   * attached to each message, and the model that answered. A reply still being written goes in
+   * as far as it has got, marked as unfinished. The clipboard is written here, never read.
+   */
+  async copyConversation(): Promise<boolean> {
+    const text = conversationMarkdown(this.messages, this.answeringModel);
     if (!text) return false;
     await vscode.env.clipboard.writeText(text);
     return true;
@@ -499,6 +519,7 @@ interface WebviewMessage {
   copyButtons?: number;
   retryButtons?: number;
   settingsButtons?: number;
+  copyChatButton?: unknown;
   progressButton?: unknown;
   model?: unknown;
   path?: unknown;
@@ -533,6 +554,7 @@ function html(webview: vscode.Webview, extensionUri: vscode.Uri): string {
     </span>
     <span class="actions">
       <button id="progress" class="quiet" hidden title="Ask the tutor for your progress: the skill map so far, with a level for each subskill">Show progress</button>
+      <button id="copyAll" class="quiet" hidden title="Copy the whole conversation as Markdown">Copy chat</button>
       <button id="tutor" class="quiet toggle" aria-pressed="false" title="Tutor mode: Claude teaches the attached code by asking you questions, one at a time">Tutor</button>
       <button id="new" class="quiet" title="Start a new conversation">New chat</button>
     </span>

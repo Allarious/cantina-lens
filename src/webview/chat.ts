@@ -60,6 +60,7 @@ const sendButton = byId<HTMLButtonElement>('send');
 const newButton = byId<HTMLButtonElement>('new');
 const tutorButton = byId<HTMLButtonElement>('tutor');
 const progressButton = byId<HTMLButtonElement>('progress');
+const copyAllButton = byId<HTMLButtonElement>('copyAll');
 const hint = byId('hint');
 const modelLabel = byId('model');
 
@@ -205,6 +206,8 @@ function renderAll(): void {
   // mode is on: in the ordinary mode the same words would get an ordinary answer.
   progressButton.hidden = !tutoring || !state.messages.some((message) => message.mode === 'tutor');
   progressButton.disabled = state.busy;
+  // An empty chat has nothing to copy.
+  copyAllButton.hidden = state.messages.length === 0;
   // Set as text: the name comes from the CLI's output and is never read as HTML.
   modelLabel.textContent = state.model;
   modelLabel.hidden = !state.model;
@@ -220,6 +223,7 @@ function renderAll(): void {
     copyButtons: list.querySelectorAll('button.copy').length,
     retryButtons: list.querySelectorAll('button.retry').length,
     settingsButtons: list.querySelectorAll('button.settings').length,
+    copyChatButton: !copyAllButton.hidden,
     progressButton: !progressButton.hidden,
     model: modelLabel.hidden ? '' : modelLabel.textContent,
   });
@@ -319,6 +323,12 @@ list.addEventListener('click', (event) => {
 sendButton.addEventListener('click', submit);
 newButton.addEventListener('click', () => host.postMessage({ type: 'new' }));
 progressButton.addEventListener('click', () => host.postMessage({ type: 'progress' }));
+/** "Copy chat" asks the extension for the whole conversation; the text never passes through here. */
+copyAllButton.addEventListener('click', () => {
+  host.postMessage({ type: 'copyAll' });
+  copyAllButton.textContent = 'Copied';
+  setTimeout(() => (copyAllButton.textContent = 'Copy chat'), 1500);
+});
 tutorButton.addEventListener('click', () =>
   host.postMessage({ type: 'mode', mode: state.mode === 'tutor' ? 'discuss' : 'tutor' }),
 );
