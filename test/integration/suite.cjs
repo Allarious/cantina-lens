@@ -94,6 +94,56 @@ async function main(step) {
     assert.deepEqual(api.tree.getChildren().map(label), ['Critical', 'High', 'Medium', 'Low', 'Informational']);
   });
 
+  await step('the panel can list the findings by status, and switch to either other grouping', async () => {
+    await vscode.commands.executeCommand('cantinaLens.groupByStatus');
+    assert.equal(api.tree.groupBy, 'status');
+    const label = (node) => api.tree.getTreeItem(node).label;
+    const statuses = api.tree.getChildren();
+    // What is still new comes first, in the order a finding moves through a review.
+    assert.deepEqual(
+      statuses.map((status) => [label(status), api.tree.getTreeItem(status).description]),
+      [['New', '2'], ['Confirmed', '1'], ['Acknowledged', '1'], ['Fixed', '1']],
+    );
+    // Within a status the most severe finding comes first.
+    const fresh = api.tree.getChildren(statuses[0]);
+    assert.deepEqual(fresh.map((node) => label(node).slice(0, 2)), ['#4', '#2']);
+    const item = api.tree.getTreeItem(fresh[0]);
+    assert.equal(item.description, 'Critical', 'under its status a finding says how severe it is instead');
+    assert.equal(item.iconPath.color.id, 'errorForeground');
+    assert.deepEqual(item.command.arguments, [ID(4), 0]);
+    // Every node finds its way back to the root, which is what revealing a finding relies on.
+    assert.equal(api.tree.getParent(fresh[0]), statuses[0]);
+    const places = api.tree.getChildren(fresh[0]);
+    assert.deepEqual(places.map(label), ['src/Oracle.sol:9-12', 'src/Oracle.sol:14-16']);
+    assert.equal(api.tree.getParent(places[1]), fresh[0]);
+    assert.equal(api.tree.getParent(api.tree.nodeFor(ID(1))), statuses[1]);
+    const ids = [...statuses, ...fresh, ...places].map((node) => api.tree.getTreeItem(node).id);
+    assert.equal(new Set(ids).size, ids.length, 'no two rows share an id');
+    await vscode.commands.executeCommand('cantinaLens.revealFinding', ID(1));
+
+    // The filter narrows this grouping like the others.
+    await vscode.commands.executeCommand('cantinaLens.filterFindings', 'acknowledged');
+    assert.deepEqual(api.tree.getChildren().map(label), ['Acknowledged']);
+    await vscode.commands.executeCommand('cantinaLens.clearFilter');
+    assert.equal(api.tree.getChildren().length, 4);
+
+    // The menu offers the two groupings the panel is not in, and all three are in the palette.
+    const { menus, commands } = extension.packageJSON.contributes;
+    for (const [command, mode] of [['groupByFile', 'file'], ['groupBySeverity', 'severity'], ['groupByStatus', 'status']]) {
+      assert.ok(commands.some((entry) => entry.command === `cantinaLens.${command}`), command);
+      const entry = menus['view/title'].find((candidate) => candidate.command === `cantinaLens.${command}`);
+      assert.equal(entry.when, `view == cantinaLens.findings && cantinaLens.groupBy != ${mode}`);
+    }
+
+    await vscode.commands.executeCommand('cantinaLens.groupByFile');
+    assert.deepEqual(api.tree.getChildren().map(label), ['src/Oracle.sol', 'src/Vault.sol']);
+    await vscode.commands.executeCommand('cantinaLens.groupByStatus');
+    assert.equal(api.tree.groupBy, 'status');
+    await vscode.commands.executeCommand('cantinaLens.groupBySeverity');
+    assert.equal(api.tree.groupBy, 'severity');
+    assert.deepEqual(api.tree.getChildren().map(label), ['Critical', 'High', 'Medium', 'Low', 'Informational']);
+  });
+
   await step('the panel can be filtered by text, and the filter is easy to see and to clear', async () => {
     const label = (node) => api.tree.getTreeItem(node).label;
     assert.equal(api.tree.filter, '', 'no filter until asked');

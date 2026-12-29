@@ -1,26 +1,31 @@
 // The Findings side panel: severity → finding → the places in code it points at, or, when
-// grouped by file, file → the findings in it → their places.
+// grouped by file, file → the findings in it → their places, or, when grouped by status,
+// status → the findings that have it → their places.
 
 import * as vscode from 'vscode';
 import { filterFindings, normalizeFilter } from './filter.ts';
-import { groupByFile } from './group.ts';
+import { groupByFile, groupByStatus, statusLabel } from './group.ts';
+import type { GroupBy } from './group.ts';
 import type { FindingsStore } from './store.ts';
 import { findingTooltip } from './summary.ts';
 import { SEVERITIES, SEVERITY_LABEL, findingLabel, locationLabel } from './types.ts';
 import type { Finding, Severity } from './types.ts';
 
-export type GroupBy = 'severity' | 'file';
+export type { GroupBy };
 
 type SeverityNode = { kind: 'severity'; severity: Severity; findings: Finding[] };
 /** `path` is "" for the group of findings that name no file. */
 type FileNode = { kind: 'file'; path: string; findings: Finding[] };
-type GroupNode = SeverityNode | FileNode;
+/** `status` is in one spelling (see statusKey), "" for the group of findings that have none. */
+type StatusNode = { kind: 'status'; status: string; findings: Finding[] };
+type GroupNode = SeverityNode | FileNode | StatusNode;
 /**
  * `file` is set when the panel is grouped by file: the path of the group the node is listed
  * under. A finding in two files is then two nodes, so the path is part of what tells them apart.
+ * `status` is set when the panel is grouped by status: the status of the group the node is under.
  */
-type FindingNode = { kind: 'finding'; finding: Finding; file?: string };
-type LocationNode = { kind: 'location'; finding: Finding; index: number; file?: string };
+type FindingNode = { kind: 'finding'; finding: Finding; file?: string; status?: string };
+type LocationNode = { kind: 'location'; finding: Finding; index: number; file?: string; status?: string };
 
 export type Node = GroupNode | FindingNode | LocationNode;
 
@@ -103,6 +108,8 @@ export class FindingsTree implements vscode.TreeDataProvider<Node> {
     this.shown = findings.length;
     if (this.mode === 'file') {
       this.groups = groupByFile(findings).map((group) => ({ kind: 'file' as const, ...group }));
+    } else if (this.mode === 'status') {
+      this.groups = groupByStatus(findings).map((group) => ({ kind: 'status' as const, ...group }));
     } else {
       this.groups = SEVERITIES.map((severity) => ({
         kind: 'severity' as const,
@@ -116,7 +123,11 @@ export class FindingsTree implements vscode.TreeDataProvider<Node> {
     this.findingNodes = new Map();
     for (const group of this.groups) {
       const nodes = group.findings.map((finding): FindingNode =>
-        group.kind === 'file' ? { kind: 'finding', finding, file: group.path } : { kind: 'finding', finding },
+        group.kind === 'file'
+          ? { kind: 'finding', finding, file: group.path }
+          : group.kind === 'status'
+            ? { kind: 'finding', finding, status: group.status }
+            : { kind: 'finding', finding },
       );
       this.children.set(group, nodes);
       for (const node of nodes) {
@@ -127,27 +138,30 @@ export class FindingsTree implements vscode.TreeDataProvider<Node> {
 
   /** The group a finding or location node is listed under. */
   private groupOf(node: FindingNode | LocationNode): GroupNode | undefined {
-    return this.groups.find((group) =>
-      group.kind === 'file' ? group.path === node.file : node.file === undefined && group.severity === node.finding.severity,
-    );
+    return this.groups.find((group) => {
+      if (group.kind === 'file') return group.path === node.file;
+      if (group.kind === 'status') return group.status === node.status;
+      return node.file === undefined && node.status === undefined && group.severity === node.finding.severity;
+    });
   }
 
   getChildren(node?: Node): Node[] {
     if (!node) return this.groups;
-    if (node.kind === 'severity' || node.kind === 'file') return this.children.get(node) ?? [];
+    if (node.kind === 'severity' || node.kind === 'file' || node.kind === 'status') return this.children.get(node) ?? [];
     if (node.kind === 'finding') {
       return node.finding.relatedFiles.map((_, index) => ({
         kind: 'location' as const,
         finding: node.finding,
         index,
         ...(node.file === undefined ? {} : { file: node.file }),
+        ...(node.status === undefined ? {} : { status: node.status }),
       }));
     }
     return [];
   }
 
   getParent(node: Node): Node | undefined {
-    if (node.kind === 'severity' || node.kind === 'file') return undefined;
+    if (node.kind === 'severity' || node.kind === 'file' || node.kind === 'status') return undefined;
     const group = this.groupOf(node);
     if (node.kind === 'finding') return group;
     return group && this.children.get(group)?.find((child) => child.finding.id === node.finding.id);
@@ -177,6 +191,15 @@ export class FindingsTree implements vscode.TreeDataProvider<Node> {
       return item;
     }
 
+    if (node.kind === 'status') {
+      // The status comes from the findings: it is shown as a label, which VS Code keeps as text.
+      const item = new vscode.TreeItem(statusLabel(node.status), vscode.TreeItemCollapsibleState.Expanded);
+      item.id = `status:${node.status}`;
+      item.description = String(node.findings.length);
+      item.iconPath = new vscode.ThemeIcon('tag');
+      return item;
+    }
+
     // Under a file the same finding can be listed more than once, so its ids carry the file.
     const suffix = node.file === undefined ? '' : `@${node.file}`;
 
@@ -190,14 +213,17 @@ export class FindingsTree implements vscode.TreeDataProvider<Node> {
           : vscode.TreeItemCollapsibleState.None,
       );
       item.id = `finding:${finding.id}${suffix}`;
-      item.description = finding.status.replace(/_/g, ' ');
+      // Under its status a finding has no need to repeat it; what the heading no longer says
+      // is how severe it is.
+      item.description =
+        node.status === undefined ? finding.status.replace(/_/g, ' ') : SEVERITY_LABEL[finding.severity];
       item.contextValue = this.hasWebLinks && finding.number !== null ? 'finding.linked' : 'finding';
       // Everything in the tooltip was written by someone else, so it is a plain string: VS Code
       // shows that as text, where markdown, links and HTML in a finding stay inert. (Plain text
       // also wraps; MarkdownString.appendText would turn every space into a non-breaking one.)
       item.tooltip = findingTooltip(finding);
-      if (node.file !== undefined) {
-        // The severity heading is gone in this grouping, so each finding carries its colour.
+      if (node.file !== undefined || node.status !== undefined) {
+        // The severity heading is gone in these groupings, so each finding carries its colour.
         item.iconPath = new vscode.ThemeIcon(
           'circle-filled',
           new vscode.ThemeColor(SEVERITY_THEME_COLOR[finding.severity]),

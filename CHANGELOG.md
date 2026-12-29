@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.1.27 (2026-12-29)
+
+- The findings panel has a third grouping: **Group Findings by Status** (the panel's `…` menu,
+  or the command palette) lists the findings under New, In review, Confirmed, Fixed and so on,
+  in the order a finding moves through a review, with rejected, duplicate, spam and withdrawn
+  last. Within a status the most severe findings come first, each with a dot in the colour of
+  its severity and the severity written next to it.
+- The menu now offers the two groupings the panel is not in. The choice is remembered for each
+  workspace, like before.
+
 ## 0.1.26 (2026-12-28)
 
 - The side chat's header has a **Copy chat** button. It copies the whole conversation to the

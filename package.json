@@ -2,7 +2,7 @@
   "name": "cantina-lens",
   "displayName": "Cantina Lens",
   "description": "See Cantina findings on the code they affect, and discuss selected code with Claude in a side chat.",
-  "version": "0.1.26",
+  "version": "0.1.27",
   "publisher": "local-dev",
   "private": true,
   "license": "UNLICENSED",
@@ -134,6 +134,11 @@
       {
         "command": "cantinaLens.groupBySeverity",
         "title": "Group Findings by Severity",
+        "category": "Cantina Lens"
+      },
+      {
+        "command": "cantinaLens.groupByStatus",
+        "title": "Group Findings by Status",
         "category": "Cantina Lens"
       },
       {
@@ -290,13 +295,18 @@
         },
         {
           "command": "cantinaLens.groupByFile",
-          "when": "view == cantinaLens.findings && !cantinaLens.groupedByFile",
+          "when": "view == cantinaLens.findings && cantinaLens.groupBy != file",
           "group": "filter@1"
         },
         {
           "command": "cantinaLens.groupBySeverity",
-          "when": "view == cantinaLens.findings && cantinaLens.groupedByFile",
+          "when": "view == cantinaLens.findings && cantinaLens.groupBy != severity",
           "group": "filter@1"
+        },
+        {
+          "command": "cantinaLens.groupByStatus",
+          "when": "view == cantinaLens.findings && cantinaLens.groupBy != status",
+          "group": "filter@2"
         }
       ],
       "view/item/context": [
@@ -341,11 +351,15 @@
         },
         {
           "command": "cantinaLens.groupByFile",
-          "when": "!cantinaLens.groupedByFile"
+          "when": "cantinaLens.groupBy != file"
         },
         {
           "command": "cantinaLens.groupBySeverity",
-          "when": "cantinaLens.groupedByFile"
+          "when": "cantinaLens.groupBy != severity"
+        },
+        {
+          "command": "cantinaLens.groupByStatus",
+          "when": "cantinaLens.groupBy != status"
         },
         {
           "command": "cantinaLens.hideHighlights",

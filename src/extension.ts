@@ -18,6 +18,7 @@ import { extractRepositoryId, fetchFindings } from './findings/source.ts';
 import { statusSummary, statusText } from './findings/statusBar.ts';
 import { FindingsStore } from './findings/store.ts';
 import { FindingsTree } from './findings/tree.ts';
+import { parseGroupBy } from './findings/group.ts';
 import type { GroupBy, Node } from './findings/tree.ts';
 import type { Finding } from './findings/types.ts';
 import type { CodeReference } from './shared/reference.ts';
@@ -58,11 +59,9 @@ export async function activate(context: vscode.ExtensionContext): Promise<Cantin
   store.setHideClosed(context.workspaceState.get<boolean>(HIDE_CLOSED_STATE_KEY) === true);
   // Someone who hid the highlights in this workspace should not have them come back on reload.
   const highlights = new Highlights(store, context.workspaceState.get<boolean>(HIGHLIGHTS_STATE_KEY) !== false);
-  const tree = new FindingsTree(
-    store,
-    context.workspaceState.get<string>(GROUP_BY_STATE_KEY) === 'file' ? 'file' : 'severity',
-  );
-  void vscode.commands.executeCommand('setContext', 'cantinaLens.groupedByFile', tree.groupBy === 'file');
+  const tree = new FindingsTree(store, parseGroupBy(context.workspaceState.get<unknown>(GROUP_BY_STATE_KEY)));
+  // The menu offers the two groupings the panel is not in.
+  void vscode.commands.executeCommand('setContext', 'cantinaLens.groupBy', tree.groupBy);
   const view = vscode.window.createTreeView(VIEW_ID, { treeDataProvider: tree, showCollapseAll: true });
   const status = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 0);
   status.command = 'cantinaLens.toggleHighlights';
@@ -554,7 +553,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<Cantin
   register('cantinaLens.showClosed', () => hideClosed(false));
   const groupBy = (mode: GroupBy): void => {
     tree.setGroupBy(mode);
-    void vscode.commands.executeCommand('setContext', 'cantinaLens.groupedByFile', mode === 'file');
+    void vscode.commands.executeCommand('setContext', 'cantinaLens.groupBy', mode);
     void context.workspaceState.update(GROUP_BY_STATE_KEY, mode);
   };
   const setFilter = (text: string): void => {
@@ -577,6 +576,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<Cantin
   register('cantinaLens.clearFilter', () => setFilter(''));
   register('cantinaLens.groupByFile', () => groupBy('file'));
   register('cantinaLens.groupBySeverity', () => groupBy('severity'));
+  register('cantinaLens.groupByStatus', () => groupBy('status'));
   register('cantinaLens.connect', connect);
   register('cantinaLens.importFromBrowser', () => runImport(browserUi));
   register('cantinaLens.importFromOtherRepository', () => runImport(browserUi, undefined, true));

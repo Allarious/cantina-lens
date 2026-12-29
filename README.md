@@ -31,6 +31,11 @@ with Claude about the code you select.
   order they come in the code, with a dot in the colour of the severity. A finding that touches
   two files is listed under both, and clicking it opens its place in the file it is listed
   under. "Group Findings by Severity" switches back. The choice is remembered for each workspace.
+- **Group by status.** "Group Findings by Status" (same menu) lists the findings under their
+  status instead: New, In review, Disputed, Confirmed, Acknowledged and Fixed in that order,
+  then any other status, then rejected, duplicate, spam and withdrawn. Within a status the most
+  severe findings come first, each with a dot in the colour of its severity and the severity
+  written next to it. The menu always offers the two groupings the panel is not in.
 - **Filter the list.** The funnel at the top of the panel ("Filter Findings…" in the command
   palette) narrows the list to the findings that contain every word you type, in any order and
   any case, in their title, number, reporter, labels, file path, severity or status. The

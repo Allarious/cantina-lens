@@ -53,9 +53,13 @@ export interface Finding {
 /** Statuses of findings that Cantina will not count, which an auditor may want out of the way. */
 export const CLOSED_STATUSES = ['rejected', 'duplicate', 'spam', 'withdrawn'] as const;
 
+/** A status in one spelling: "In Review", "in-review" and "in_review" are the same status. */
+export function statusKey(status: string): string {
+  return status.trim().toLowerCase().replace(/[\s-]+/g, '_');
+}
+
 export function isClosed(finding: Finding): boolean {
-  const status = finding.status.trim().toLowerCase().replace(/[\s-]+/g, '_');
-  return (CLOSED_STATUSES as readonly string[]).includes(status);
+  return (CLOSED_STATUSES as readonly string[]).includes(statusKey(finding.status));
 }
 
 export function findingLabel(finding: Finding): string {
