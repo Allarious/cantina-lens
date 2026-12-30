@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.28 (2026-12-30)
+
+- Keyboard in the side chat: **Esc** stops the reply Claude is writing, like the Stop button,
+  wherever the focus is in the chat.
+- **↑** in an empty input box brings back the last message you sent, so you can reword it and
+  send it again. It never replaces text you have typed: once the box holds anything, the arrow
+  moves the cursor as usual.
+
 ## 0.1.27 (2026-12-29)
 
 - The findings panel has a third grouping: **Group Findings by Status** (the panel's `…` menu,

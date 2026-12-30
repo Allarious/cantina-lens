@@ -3,6 +3,7 @@
 
 import { escapeHtml, referenceLink, renderMarkdown } from '../shared/markdown.ts';
 import { parseReference, shortLabel } from '../shared/reference.ts';
+import { keyAction, type KeyPress } from '../shared/keys.ts';
 
 type Mode = 'discuss' | 'tutor';
 
@@ -35,7 +36,7 @@ interface State {
 const MODE_TEXT: Record<Mode, { placeholder: string; hint: string }> = {
   discuss: {
     placeholder: 'Ask about the attached code or finding…',
-    hint: 'Enter to send · Shift+Enter for a new line · Claude can read this repository but not change it',
+    hint: 'Enter to send · Shift+Enter for a new line · Esc stops a reply · ↑ in an empty box brings back your last message · Claude can read this repository but not change it',
   },
   tutor: {
     placeholder: 'Answer the question, or press Enter to start on the attached code…',
@@ -47,7 +48,9 @@ type Incoming =
   | ({ type: 'state' } & State)
   | { type: 'delta'; text: string }
   | { type: 'tool'; label: string }
-  | { type: 'focus' };
+  | { type: 'focus' }
+  /** The integration tests press a key this way: they cannot reach the keyboard of a webview. */
+  | { type: 'key'; key: string };
 
 declare function acquireVsCodeApi(): { postMessage(message: unknown): void };
 
@@ -268,6 +271,11 @@ window.addEventListener('message', (event: MessageEvent<Incoming>) => {
     case 'focus':
       input.focus();
       break;
+    case 'key':
+      if (typeof message.key !== 'string') break;
+      input.dispatchEvent(new KeyboardEvent('keydown', { key: message.key, bubbles: true, cancelable: true }));
+      host.postMessage({ type: 'keyed', key: message.key, input: input.value });
+      break;
   }
 });
 
@@ -332,10 +340,45 @@ copyAllButton.addEventListener('click', () => {
 tutorButton.addEventListener('click', () =>
   host.postMessage({ type: 'mode', mode: state.mode === 'tutor' ? 'discuss' : 'tutor' }),
 );
+/** The key as the chat sees it, with what it needs to know to decide what the key does. */
+function actionFor(event: KeyboardEvent, inInput: boolean): ReturnType<typeof keyAction> {
+  const press: KeyPress = event;
+  return keyAction(press, {
+    busy: state.busy,
+    // Outside the input box only Escape means anything, and it does not look at the text.
+    input: inInput ? input.value : ' ',
+    sent: state.messages.filter((message) => message.role === 'user').map((message) => message.text),
+  });
+}
+
 input.addEventListener('keydown', (event) => {
-  if (event.key !== 'Enter' || event.shiftKey || event.isComposing) return;
+  const action = actionFor(event, true);
+  if (!action) return;
   event.preventDefault();
-  if (!state.busy) submit();
+  // Escape is handled once, here: the listener on the document below must not see it again.
+  event.stopPropagation();
+  switch (action.type) {
+    case 'send':
+      submit();
+      break;
+    case 'stop':
+      host.postMessage({ type: 'cancel' });
+      break;
+    case 'recall':
+      input.value = action.text;
+      // The cursor goes to the end, where editing a recalled message usually starts.
+      input.setSelectionRange(action.text.length, action.text.length);
+      break;
+    case 'ignore':
+      break;
+  }
+});
+
+/** Escape stops the reply wherever the focus is in the chat, not only in the input box. */
+document.addEventListener('keydown', (event) => {
+  if (event.key !== 'Escape' || actionFor(event, false)?.type !== 'stop') return;
+  event.preventDefault();
+  host.postMessage({ type: 'cancel' });
 });
 
 renderAll();

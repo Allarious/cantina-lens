@@ -109,6 +109,8 @@ export class ChatPanel {
   renderedProgressButton = false;
   /** The model name the webview last reported showing in its header; empty when it shows none. */
   renderedModel = '';
+  /** The key the webview last reported having been given by `pressKey`, and its input box after it. */
+  keyed: { key: string; input: string } | undefined;
 
   private readonly panel: vscode.WebviewPanel;
   private attachments: Attachment[] = [];
@@ -181,6 +183,9 @@ export class ChatPanel {
           this.renderedCopyChatButton = message.copyChatButton === true;
           this.renderedProgressButton = message.progressButton === true;
           this.renderedModel = typeof message.model === 'string' ? message.model : '';
+          break;
+        case 'keyed':
+          if (typeof message.key === 'string') this.keyed = { key: message.key, input: String(message.input ?? '') };
           break;
         case 'open':
           // What arrives is text from a reply. Only its shape is trusted here; whether the
@@ -341,6 +346,15 @@ export class ChatPanel {
     }
     this.sync();
     void this.panel.webview.postMessage({ type: 'focus' });
+  }
+
+  /**
+   * Presses `key` in the chat's input box, as the keyboard would. For the integration tests,
+   * which cannot reach a webview's keyboard; `keyed` says when the webview has dealt with it.
+   */
+  pressKey(key: string): void {
+    this.keyed = undefined;
+    void this.panel.webview.postMessage({ type: 'key', key });
   }
 
   /** Stops the reply that is being written, if there is one. */
@@ -522,6 +536,8 @@ interface WebviewMessage {
   copyChatButton?: unknown;
   progressButton?: unknown;
   model?: unknown;
+  key?: unknown;
+  input?: unknown;
   path?: unknown;
   startLine?: unknown;
   endLine?: unknown;

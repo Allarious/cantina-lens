@@ -66,6 +66,8 @@ with Claude about the code you select.
   `⌥⌘L` discusses the selection, `⌥⌘;` teaches it, `⌥⌘'` opens the side chat. On Windows and
   Linux they are `Ctrl+Alt+L`, `Ctrl+Alt+;` and `Ctrl+Alt+'`. Change any of them under
   Keyboard Shortcuts (search for "Cantina Lens").
+  Inside the chat, `Enter` sends and `Shift+Enter` starts a new line; `Esc` stops the reply
+  Claude is writing; `↑` in an empty input box brings back your last message for editing.
 
 Highlights follow the code. Cantina reports line numbers plus the code it saw there; if your
 checkout is at a different commit the extension looks for that code and highlights it where it is

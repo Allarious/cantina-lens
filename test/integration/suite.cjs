@@ -668,6 +668,44 @@ async function main(step) {
     assert.equal(await chat.retry(), false, 'a new chat has nothing to send again');
   });
 
+  await step('Escape stops a reply, and Up in an empty input brings back the last message', async () => {
+    // The keys go to the webview's input box as key presses; `keyed` is its answer.
+    const press = async (key) => {
+      chat.pressKey(key);
+      await until(() => chat.keyed?.key === key, `the webview to take ${key}`);
+      return chat.keyed.input;
+    };
+    const before = calls().length;
+    // Nothing was sent in this chat yet: Up has nothing to bring back.
+    assert.equal(await press('ArrowUp'), '');
+    await chat.send('What does deposit do?');
+    await until(() => chat.rendered === 2, 'the first exchange');
+    assert.equal(await press('ArrowUp'), 'What does deposit do?');
+    // Escape with no reply in progress leaves the recalled text alone.
+    assert.equal(await press('Escape'), 'What does deposit do?');
+    assert.equal(chat.busy, false);
+    // Enter sends what was recalled, through the webview, and empties the box.
+    assert.equal(await press('Enter'), '');
+    await until(() => chat.messages.length === 4 && !chat.busy, 'the recalled message to be answered');
+    assert.equal(chat.messages[2].text, 'What does deposit do?');
+    assert.equal(calls().length, before + 2);
+
+    // A reply that hangs is stopped by Escape, as by the Stop button.
+    const hung = chat.send('HANG');
+    await until(() => chat.busy && calls().length === before + 3 && chat.rendered === 6, 'the webview to show the reply in progress');
+    // Enter while Claude answers does nothing: it neither stops the reply nor sends.
+    assert.equal(await press('Enter'), '');
+    assert.equal(chat.busy, true);
+    await press('Escape');
+    await hung;
+    assert.equal(chat.messages[5].note, 'Stopped.');
+    assert.equal(calls().length, before + 3);
+    // Up brings back the message that was stopped, to be reworded.
+    assert.equal(await press('ArrowUp'), 'HANG');
+    await vscode.commands.executeCommand('cantinaLens.newChat');
+    await until(() => chat.rendered === 0, 'an empty chat');
+  });
+
   await step('a line named with no file is a link while exactly one file is attached', async () => {
     editor = await vscode.window.showTextDocument(vscode.Uri.file(path.join(workspace, 'src/Vault.sol')), { viewColumn: vscode.ViewColumn.One });
     editor.selection = new vscode.Selection(19, 0, 21, 0);
