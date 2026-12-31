@@ -513,6 +513,32 @@ async function main(step) {
     assert.ok(menus.commandPalette.some((entry) => entry.command === 'cantinaLens.copyFinding' && entry.when === 'false'));
   });
 
+  await step('Copy Finding Location puts path:line on the clipboard', async () => {
+    const before = await vscode.env.clipboard.readText();
+    try {
+      // A finding copies every place it names, one per line.
+      await vscode.commands.executeCommand('cantinaLens.copyFindingLocation', ID(4));
+      assert.equal(await vscode.env.clipboard.readText(), 'src/Oracle.sol:9-12\nsrc/Oracle.sol:14-16');
+      // A place row under the finding copies that place alone.
+      const node = api.tree.nodeFor(ID(4));
+      const places = api.tree.getChildren(node);
+      assert.equal(api.tree.getTreeItem(places[1]).contextValue, 'location');
+      await vscode.commands.executeCommand('cantinaLens.copyFindingLocation', places[1]);
+      assert.equal(await vscode.env.clipboard.readText(), 'src/Oracle.sol:14-16');
+      // An unknown finding copies nothing.
+      await vscode.env.clipboard.writeText('untouched');
+      await vscode.commands.executeCommand('cantinaLens.copyFindingLocation', 'no-such-finding');
+      assert.equal(await vscode.env.clipboard.readText(), 'untouched');
+    } finally {
+      await vscode.env.clipboard.writeText(before);
+    }
+    // On the right-click menu of findings and of their places, and not in the command palette.
+    const menus = vscode.extensions.getExtension('local-dev.cantina-lens').packageJSON.contributes.menus;
+    const entry = menus['view/item/context'].find((item) => item.command === 'cantinaLens.copyFindingLocation');
+    assert.ok(entry && !entry.group.startsWith('inline') && entry.when.includes('location'));
+    assert.ok(menus.commandPalette.some((item) => item.command === 'cantinaLens.copyFindingLocation' && item.when === 'false'));
+  });
+
   await step('Teach Me This Code switches the chat to tutor mode, and each message says which mode it is in', async () => {
     // The CLI keeps a conversation's first system prompt, so the prompt is the same in both
     // modes and it is the message that carries the mode.

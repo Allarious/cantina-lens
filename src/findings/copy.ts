@@ -46,3 +46,23 @@ export function findingMarkdown(finding: Finding, url?: string): string {
   if (description) lines.push('', description);
   return `${lines.join('\n')}\n`;
 }
+
+/**
+ * Where a finding points, one `path:line` or `path:start-end` per line, as Cantina reports it
+ * (paths relative to the repository). `only` narrows it to one place by index, or to the
+ * places in one file by path. A path is someone else's text: it is flattened to one line, so
+ * it cannot add lines of its own to what gets pasted, for instance into a terminal.
+ */
+export function findingLocations(finding: Finding, only?: number | string): string {
+  const files =
+    typeof only === 'number'
+      ? finding.relatedFiles.slice(only, only + 1)
+      : typeof only === 'string'
+        ? finding.relatedFiles.filter((file) => file.path === only)
+        : finding.relatedFiles;
+  const labels = files
+    .map((file) => ({ ...file, path: file.path.replace(CONTROL, '').replace(/\s+/g, ' ').trim() }))
+    .filter((file) => file.path !== '')
+    .map(locationLabel);
+  return [...new Set(labels)].join('\n');
+}

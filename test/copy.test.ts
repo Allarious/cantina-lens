@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { findingMarkdown } from '../src/findings/copy.ts';
+import { findingLocations, findingMarkdown } from '../src/findings/copy.ts';
 import type { Finding } from '../src/findings/types.ts';
 
 const finding = (over: Partial<Finding> = {}): Finding => ({
@@ -73,4 +73,34 @@ test('the short fields cannot add markdown structure of their own', () => {
     'line two',
     '',
   ]);
+});
+
+test('the locations of a finding are one path:line per line', () => {
+  const two = finding({
+    relatedFiles: [
+      { path: 'src/Oracle.sol', lines: { start: 9, end: 12 }, relevantContent: null },
+      { path: 'src/Oracle.sol', lines: { start: 14, end: 14 }, relevantContent: null },
+      { path: 'src/Feed.sol', lines: null, relevantContent: null },
+    ],
+  });
+  assert.equal(findingLocations(two), 'src/Oracle.sol:9-12\nsrc/Oracle.sol:14\nsrc/Feed.sol');
+  // One place by its index, or the places in one file by its path.
+  assert.equal(findingLocations(two, 1), 'src/Oracle.sol:14');
+  assert.equal(findingLocations(two, 'src/Oracle.sol'), 'src/Oracle.sol:9-12\nsrc/Oracle.sol:14');
+  assert.equal(findingLocations(two, 7), '');
+  assert.equal(findingLocations(two, 'src/Nowhere.sol'), '');
+  assert.equal(findingLocations(finding({ relatedFiles: [] })), '');
+});
+
+test('a path cannot add lines or control characters to the copied locations', () => {
+  const hostile = finding({
+    relatedFiles: [
+      { path: 'src/A.sol\nrm -rf ~\u0007\r', lines: { start: 3, end: 3 }, relevantContent: null },
+      { path: 'src/B.sol', lines: { start: 1, end: 2 }, relevantContent: null },
+      { path: 'src/B.sol', lines: { start: 1, end: 2 }, relevantContent: null },
+      { path: ' \u0000 ', lines: null, relevantContent: null },
+    ],
+  });
+  // The same place twice is copied once, and a path that is nothing but junk is left out.
+  assert.equal(findingLocations(hostile), 'src/A.sol rm -rf ~:3\nsrc/B.sol:1-2');
 });

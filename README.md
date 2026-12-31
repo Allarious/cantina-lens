@@ -45,7 +45,10 @@ with Claude about the code you select.
   lasts until the window is reloaded.
 - **Copy a finding.** Right-click a finding in the panel → "Copy Finding as Markdown" to put its
   title, severity, status, reporter, labels, code locations and description on the clipboard,
-  ready to paste into notes or a report draft. The clipboard is only written, never read.
+  ready to paste into notes or a report draft. "Copy Finding Location" on the same menu copies
+  where the finding points, as `path:line` or `path:start-end` relative to the repository, one
+  place per line; on one of a finding's places it copies that place alone. The clipboard is only
+  written, never read.
 - **Side chat.** Select code, then right-click → "Discuss Selection with Claude" (`⌥⌘L`). A chat
   opens beside the editor with the selection attached, together with any findings that touch
   those lines. Findings can also be sent to the chat from the panel or from a highlight's hover.

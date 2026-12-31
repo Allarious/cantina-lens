@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.29 (2026-12-31)
+
+- **Copy Finding Location** on a finding's right-click menu in the panel copies where the
+  finding points, as `path:line` or `path:start-end` relative to the repository: ready for a
+  terminal, a search box or a note. A finding with several places copies one per line.
+- The same entry on one of the places listed under a finding copies that place alone, and on a
+  finding listed under a file (when the panel is grouped by file) its places in that file.
+
 ## 0.1.28 (2026-12-30)
 
 - Keyboard in the side chat: **Esc** stops the reply Claude is writing, like the Stop button,

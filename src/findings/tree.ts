@@ -248,6 +248,7 @@ export class FindingsTree implements vscode.TreeDataProvider<Node> {
     );
     item.id = `location:${node.finding.id}:${node.index}${suffix}`;
     item.iconPath = new vscode.ThemeIcon('go-to-file');
+    item.contextValue = 'location';
     item.command = {
       command: 'cantinaLens.openLocation',
       title: 'Open Finding Location',

@@ -2,7 +2,7 @@
   "name": "cantina-lens",
   "displayName": "Cantina Lens",
   "description": "See Cantina findings on the code they affect, and discuss selected code with Claude in a side chat.",
-  "version": "0.1.28",
+  "version": "0.1.29",
   "publisher": "local-dev",
   "private": true,
   "license": "UNLICENSED",
@@ -198,6 +198,12 @@
         "icon": "$(copy)"
       },
       {
+        "command": "cantinaLens.copyFindingLocation",
+        "title": "Copy Finding Location",
+        "category": "Cantina Lens",
+        "icon": "$(copy)"
+      },
+      {
         "command": "cantinaLens.openChat",
         "title": "Open Side Chat",
         "category": "Cantina Lens",
@@ -324,6 +330,11 @@
           "command": "cantinaLens.copyFinding",
           "when": "view == cantinaLens.findings && viewItem =~ /^finding/",
           "group": "copy@1"
+        },
+        {
+          "command": "cantinaLens.copyFindingLocation",
+          "when": "view == cantinaLens.findings && viewItem =~ /^(finding|location)/",
+          "group": "copy@2"
         }
       ],
       "editor/context": [
@@ -379,6 +390,10 @@
         },
         {
           "command": "cantinaLens.copyFinding",
+          "when": "false"
+        },
+        {
+          "command": "cantinaLens.copyFindingLocation",
           "when": "false"
         },
         {

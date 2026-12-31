@@ -7,7 +7,7 @@ import { ChatPanel } from './claude/chatPanel.ts';
 import type { ChatSettings } from './claude/chatPanel.ts';
 import type { Attachment, ChatMode } from './claude/prompt.ts';
 import { importedAgo, parseImportedAt } from './findings/age.ts';
-import { findingMarkdown } from './findings/copy.ts';
+import { findingLocations, findingMarkdown } from './findings/copy.ts';
 import { Highlights } from './findings/highlights.ts';
 import { importFromBrowser } from './findings/importer.ts';
 import type { ImportUi } from './findings/importer.ts';
@@ -450,6 +450,24 @@ export async function activate(context: vscode.ExtensionContext): Promise<Cantin
   };
 
   /**
+   * A place row copies that place; a finding listed under a file copies its places in that
+   * file; anything else copies every place the finding names. Write-only, like copyFinding.
+   */
+  const copyFindingLocation = async (arg: unknown): Promise<void> => {
+    const finding = findingOf(arg);
+    if (!finding) return;
+    const node = typeof arg === 'string' ? undefined : (arg as Partial<Node> & { index?: number; file?: string });
+    const text = findingLocations(finding, node?.kind === 'location' ? node.index : node?.file);
+    if (!text) {
+      vscode.window.setStatusBarMessage('This finding names no code location', 3000);
+      return;
+    }
+    await vscode.env.clipboard.writeText(text);
+    const count = text.split('\n').length;
+    vscode.window.setStatusBarMessage(count === 1 ? `Copied ${text}` : `Copied ${count} locations`, 3000);
+  };
+
+  /**
    * Imports findings through the browser (see importer.ts) and saves them as the workspace's
    * findings file. `repository` skips the question about which repository. Without it, a refresh
    * of the findings already loaded goes straight to the browser, since the loaded file records
@@ -604,6 +622,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<Cantin
   });
   register('cantinaLens.openOnCantina', openOnCantina);
   register('cantinaLens.copyFinding', copyFinding);
+  register('cantinaLens.copyFindingLocation', copyFindingLocation);
   register('cantinaLens.openChat', openChat);
   register('cantinaLens.newChat', () => openChat().reset());
 
