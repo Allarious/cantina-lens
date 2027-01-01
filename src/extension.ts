@@ -13,7 +13,7 @@ import { importFromBrowser } from './findings/importer.ts';
 import type { ImportUi } from './findings/importer.ts';
 import { normalizePath } from './findings/match.ts';
 import { step } from './findings/navigate.ts';
-import { parseFindingList } from './findings/parse.ts';
+import { parseFindingList, parseFindingsText } from './findings/parse.ts';
 import { extractRepositoryId, fetchFindings } from './findings/source.ts';
 import { statusSummary, statusText } from './findings/statusBar.ts';
 import { FindingsStore } from './findings/store.ts';
@@ -178,7 +178,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<Cantin
         show([], '', null);
         return;
       }
-      const payload: unknown = JSON.parse(new TextDecoder().decode(bytes));
+      const payload = parseFindingsText(new TextDecoder().decode(bytes), vscode.workspace.asRelativePath(uri, false));
       // An imported file records which repository it came from.
       const recorded = payload as { repositoryId?: unknown; importedAt?: unknown } | null;
       show(

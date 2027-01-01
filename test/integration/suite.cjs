@@ -910,6 +910,22 @@ async function main(step) {
     assert.doesNotMatch(api.chrome().statusTooltip, /Imported/);
   });
 
+  await step('a findings file edited by hand: a repeated finding is listed once, loose values are read', async () => {
+    const file = path.join(workspace, '.cantina/findings.json');
+    const before = fs.readFileSync(file, 'utf8');
+    const [first, second] = JSON.parse(before).findings;
+    const byHand = { id: 4242, title: '  Written\n  by hand ', relatedFiles: [{ path: 'src/Vault.sol', lines: { start: '6', end: '8' } }] };
+    // A byte order mark in front, as some editors save it.
+    fs.writeFileSync(file, '\uFEFF' + JSON.stringify({ findings: [first, second, first, byHand] }));
+    await until(() => api.store.findings.length === 3, 'the watcher to reload the file');
+    assert.deepEqual(api.store.findings.map((finding) => finding.id), [first.id, second.id, '4242']);
+    const loose = api.store.get('4242');
+    assert.equal(loose.title, 'Written by hand');
+    assert.deepEqual(loose.relatedFiles[0].lines, { start: 6, end: 8 });
+    fs.writeFileSync(file, before);
+    await until(() => api.store.findings.length === 2, 'the watcher to reload the file');
+  });
+
   await step('a broken findings file is reported and the list is kept', async () => {
     fs.writeFileSync(path.join(workspace, '.cantina/findings.json'), '{ not json');
     await vscode.commands.executeCommand('cantinaLens.reload');

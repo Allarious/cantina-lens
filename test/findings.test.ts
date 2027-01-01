@@ -5,7 +5,7 @@ import { ImportSession, importFromBrowser } from '../src/findings/importer.ts';
 import type { ImportUi } from '../src/findings/importer.ts';
 import { locate } from '../src/findings/locate.ts';
 import { matchPath, normalizePath } from '../src/findings/match.ts';
-import { parseFindingList } from '../src/findings/parse.ts';
+import { parseFindingList, parseFindingsText } from '../src/findings/parse.ts';
 import { CantinaApiError, extractRepositoryId, fetchFindings } from '../src/findings/source.ts';
 import type { FetchLike } from '../src/findings/source.ts';
 import { FindingsStore } from '../src/findings/store.ts';
@@ -55,6 +55,52 @@ test('skips entries that are not findings and drops unsafe paths', () => {
   assert.deepEqual(list.findings[0]!.relatedFiles.map((f) => f.path), ['src/B.sol']);
   assert.equal(list.findings[0]!.relatedFiles[0]!.lines, null);
   assert.throws(() => parseFindingList({ nope: true }), /findings/);
+});
+
+test('a list that holds a finding twice keeps the first and counts the rest', () => {
+  const list = parseFindingList([
+    { id: 'a', title: 'First' },
+    { id: 'b', title: 'Other' },
+    { id: 'a', title: 'Again' },
+    // No id of its own: the number stands in, and repeats are caught the same way.
+    { number: 7, title: 'Numbered' },
+    { number: 7, title: 'Numbered again' },
+  ]);
+  assert.deepEqual(list.findings.map((finding) => finding.title), ['First', 'Other', 'Numbered']);
+  assert.equal(list.duplicates, 2);
+  assert.equal(list.skipped, 0);
+});
+
+test('values a hand-written file gets slightly wrong are still read', () => {
+  const list = parseFindingList([
+    { id: 42, number: '7', title: '  Reentrancy\n in   withdraw\t', relatedFiles: [{ path: 'src/A.sol', lines: { start: '12', end: ' 14 ' } }] },
+    { id: ' padded ', title: 'Padded id' },
+    // Nothing but white space is no title, and these are not line numbers.
+    { id: 'blank', title: ' \n ' },
+    { id: 'odd', title: 'Odd lines', relatedFiles: [{ path: 'a.sol', lines: { start: '1e3' } }, { path: 'b.sol', lines: { start: '-4' } }, { path: 'c.sol', lines: { start: '' } }] },
+  ]);
+  assert.equal(list.skipped, 1);
+  const [first, padded, odd] = list.findings;
+  assert.equal(first!.id, '42');
+  assert.equal(first!.number, 7);
+  assert.equal(first!.title, 'Reentrancy in withdraw');
+  assert.deepEqual(first!.relatedFiles[0]!.lines, { start: 12, end: 14 });
+  assert.equal(padded!.id, 'padded');
+  assert.deepEqual(odd!.relatedFiles.map((file) => file.lines), [null, null, null]);
+});
+
+test('a findings file that is not JSON is explained by name', () => {
+  assert.deepEqual(parseFindingsText('\uFEFF{ "findings": [] }\n', 'f.json'), { findings: [] });
+  assert.throws(() => parseFindingsText('', '.cantina/findings.json'), /^Error: \.cantina\/findings\.json is empty\./);
+  assert.throws(() => parseFindingsText(' \n', 'f.json'), /is empty/);
+  assert.throws(() => parseFindingsText('{ not json', '.cantina/findings.json'), /^Error: \.cantina\/findings\.json is not valid JSON \(/);
+  // The reason quotes the file; a long one is cut.
+  try {
+    parseFindingsText(`{ ${'x'.repeat(5000)}`, 'f.json');
+    assert.fail('should have thrown');
+  } catch (err) {
+    assert.ok((err as Error).message.length < 300);
+  }
 });
 
 test('normalizes and matches paths', () => {

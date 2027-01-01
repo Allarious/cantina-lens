@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.1.30 (2027-01-01)
+
+- A findings file written or merged by hand loads more forgivingly. A finding that appears twice
+  in the file (same `id`) is listed once instead of twice, an `id` written as a number and line
+  numbers written in quotes are accepted, and a title with line breaks or runs of spaces is
+  shown on one tidy line.
+- When the findings file is empty or not valid JSON, the message names the file and says what
+  to do, instead of JSON's own "Unexpected end of JSON input". As before, the findings already
+  loaded stay in the panel.
+
 ## 0.1.29 (2026-12-31)
 
 - **Copy Finding Location** on a finding's right-click menu in the panel copies where the

@@ -115,7 +115,9 @@ code --extensionDevelopmentPath="$PWD" test/fixtures/workspace
   The panel's title says how old the import is ("imported 3 days ago"), and the status bar item's
   tooltip gives the date and time, so stale findings are easy to spot.
 - **A file**: `.cantina/findings.json` in the workspace, in the shape the Cantina API returns
-  (`{ "findings": [...] }`, or a bare array). The browser import writes this file.
+  (`{ "findings": [...] }`, or a bare array). The browser import writes this file. A file you
+  write or merge by hand is read forgivingly: a finding that appears twice (same `id`) is listed
+  once, an `id` may be a number, and line numbers may be in quotes.
 - **The Cantina API with a key**: run "Cantina Lens: Connect to Cantina with an API Key". Keys are
   created in Cantina under Settings → API keys by a Company Manager; researcher accounts do not
   have that page. The key is kept in the system keychain and is only sent to `cantinaLens.apiBaseUrl`.
@@ -231,6 +233,9 @@ redirect your API key or choose which program is run.
   nothing was imported yet, run "Cantina Lens: Import Findings from Browser". If the panel's
   title says findings are hidden ("3 closed hidden") or a filter is set, run the matching
   "Show …" command or "Clear Findings Filter".
+- **"… is not valid JSON" or "… is empty".** The findings file could not be read, and the
+  findings loaded before stay in the panel. Fix the file at the place the message names, or run
+  "Cantina Lens: Import Findings from Browser" to write it again.
 - **Findings are listed but no line is tinted.** Highlights may be switched off for this
   workspace: run "Cantina Lens: Toggle Finding Highlights", or click the Cantina item in the
   status bar. A dashed grey marker instead of a tint means the reported code is no longer in

@@ -12,14 +12,41 @@ export interface ParsedList {
   total: number | null;
   /** Entries that were not usable findings. */
   skipped: number;
+  /** Entries left out because an earlier entry of the same list had the same id. */
+  duplicates: number;
 }
 
 type Rec = Record<string, unknown>;
 
 const isRecord = (v: unknown): v is Rec => typeof v === 'object' && v !== null && !Array.isArray(v);
 const str = (v: unknown): string | undefined => (typeof v === 'string' && v !== '' ? v : undefined);
-const int = (v: unknown): number | undefined =>
-  typeof v === 'number' && Number.isFinite(v) ? Math.trunc(v) : undefined;
+/** A whole number, also when a file written by hand has it in quotes ("12"). */
+const int = (v: unknown): number | undefined => {
+  if (typeof v === 'string' && /^\s*\d{1,9}\s*$/.test(v)) return Number(v);
+  return typeof v === 'number' && Number.isFinite(v) ? Math.trunc(v) : undefined;
+};
+/** One line of text: a title with line breaks or runs of spaces would garble the panel's rows. */
+const oneLine = (v: unknown): string | undefined =>
+  typeof v === 'string' ? str(v.replace(/\s+/g, ' ').trim()) : undefined;
+
+/**
+ * The JSON in a findings file. `name` is how the message calls the file. JSON.parse's own
+ * message ("Unexpected end of JSON input") does not say which file, or that it is a file at all.
+ */
+export function parseFindingsText(text: string, name: string): unknown {
+  // A byte order mark, which some editors put in front, is not JSON.
+  const body = text.replace(/^\uFEFF/, '');
+  if (body.trim() === '') {
+    throw new Error(`${name} is empty. It should hold the findings as JSON: { "findings": [...] }.`);
+  }
+  try {
+    return JSON.parse(body);
+  } catch (err) {
+    // The reason can quote the file, so keep it short.
+    const reason = err instanceof Error ? err.message.slice(0, 120) : 'it could not be read';
+    throw new Error(`${name} is not valid JSON (${reason}). Fix the file, or import the findings again.`);
+  }
+}
 
 /** Accepts a bare array of findings, or the API's `{ findings, nextValue, filteredTotal }`. */
 export function parseFindingList(payload: unknown): ParsedList {
@@ -36,20 +63,32 @@ export function parseFindingList(payload: unknown): ParsedList {
     throw new Error('Expected a list of findings, or an object with a "findings" array.');
   }
   const findings: Finding[] = [];
+  // Links, the panel and the chat find a finding by its id, so a list must not hold one twice:
+  // a file merged from two exports would show the finding twice and tint its lines twice.
+  const seen = new Set<string>();
   let skipped = 0;
+  let duplicates = 0;
   for (const item of items) {
     const finding = parseFinding(item);
-    if (finding) findings.push(finding);
-    else skipped++;
+    if (!finding) skipped++;
+    else if (seen.has(finding.id)) duplicates++;
+    else {
+      seen.add(finding.id);
+      findings.push(finding);
+    }
   }
-  return { findings, next, total, skipped };
+  return { findings, next, total, skipped, duplicates };
 }
 
 export function parseFinding(raw: unknown): Finding | null {
   if (!isRecord(raw)) return null;
   const number = int(raw.number) ?? null;
-  const id = str(raw.id) ?? (number !== null ? `#${number}` : undefined);
-  const title = str(raw.title);
+  // An id written as a number (42 instead of "42") is still an id.
+  const id =
+    str(typeof raw.id === 'string' ? raw.id.trim() : raw.id) ??
+    (typeof raw.id === 'number' && Number.isFinite(raw.id) ? String(raw.id) : undefined) ??
+    (number !== null ? `#${number}` : undefined);
+  const title = oneLine(raw.title);
   if (!id || !title) return null;
   const files = raw.relatedFiles ?? raw.related_files;
   return {
